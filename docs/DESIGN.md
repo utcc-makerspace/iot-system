@@ -128,7 +128,8 @@ Discovery: เว็บ subscribe `<base>/+/info` และ `<base>/+/status` �
 
 | Request | Response |
 |---|---|
-| `{"cmd":"info"}` | `{"ok":true,"type":"info","info":{fw,chip,mac,id,wifi_ssid,mqtt_host,mqtt_port,base,active_low,wifi:"connected"/...,ip,mqtt:bool}}` |
+| `{"cmd":"polarity","ch":3,"active_low":false}` | `{"ok":true,"type":"polarity","ch":3,"active_low":false,"low_mask":…}` — ระดับสัญญาณที่สั่งรีเลย์ช่องนั้นทำงาน มีผลทันที (ไม่รีบูต) บันทึกใน NVS `low_mask` |
+| `{"cmd":"info"}` | `{"ok":true,"type":"info","info":{fw,chip,mac,id,wifi_ssid,mqtt_host,mqtt_port,base,active_low,low_mask,wifi:"connected"/...,ip,mqtt:bool}}` |
 | `{"cmd":"scan"}` | `{"ok":true,"type":"scan","networks":[{"ssid","rssi","secure"}]}` |
 | `{"cmd":"set_config","wifi_ssid":..,"wifi_pass":..,"mqtt_host":..,"mqtt_port":1883,"mqtt_user":..,"mqtt_pass":..,"device_id":..,"base":..,"active_low":true}` | `{"ok":true,"type":"set_config"}` แล้ว reboot |
 | `{"cmd":"set_config","relay_pins":[16,17,32],"tz":"ICT-7"}` | เลือกขารีเลย์เอง (1–15 ขาจาก safe list) และ timezone — ขาที่ไม่ปลอดภัยถูกปฏิเสธก่อนบันทึก |

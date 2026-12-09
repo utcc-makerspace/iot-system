@@ -94,7 +94,7 @@ function cleanup(msg) {
   $('prov-reset').disabled = true;
   $('prov-fields').disabled = true;
   $('prov-relays').replaceChildren(el('tr', {},
-    el('td', { colspan: 7, class: 'muted' }, 'เชื่อมต่อบอร์ดผ่าน USB เพื่อดูผังขาและทดสอบรีเลย์')));
+    el('td', { colspan: 8, class: 'muted' }, 'เชื่อมต่อบอร์ดผ่าน USB เพื่อดูผังขาและทดสอบรีเลย์')));
   renderPickList();
   boardListeners.forEach(fn => fn(null));
   if (msg) toast(msg);
@@ -231,6 +231,8 @@ function showInfo(info) {
   f.base.value = info.base || 'home';
   f.tz.value = info.tz || 'ICT-7';
   f.active_low.checked = !!info.active_low;
+  // firmware with per-channel polarity: set it per row in the relay table instead (applies at once)
+  $('active-low-all').hidden = info.low_mask !== undefined;
   f.restore_state.checked = info.restore_state !== false;
   $('prov-fields').disabled = false;
   buildHostPresets();
@@ -332,6 +334,8 @@ function renderPinMap(info) {
   const pins = info.relay_pins || DEFAULT_PINS.slice(0, count);
   const prefix = info.topic_prefix || `${info.base || 'home'}/${info.device_id}/`;
   const mask = info.relay_mask || 0;
+  const perCh = info.low_mask !== undefined;               // firmware with the "polarity" command
+  const lowMask = perCh ? info.low_mask : (info.active_low ? 0xFFFF : 0);
 
   $('prov-relays').replaceChildren(...pins.map((gpio, i) => {
     const ch = i + 1;
@@ -348,6 +352,7 @@ function renderPinMap(info) {
       el('td', { class: 'gpio' }, `GPIO${gpio}`),
       el('td', {}, `ขา “${gpio}” · ${headerPosition(gpio) || '—'}`),
       el('td', {}, `IN${ch} ของโมดูลรีเลย์`),
+      el('td', {}, polaritySelect(ch, !!(lowMask & (1 << i)), perCh)),
       el('td', { class: 'topic' }, topic,
         el('button', { class: 'copy', title: 'คัดลอก topic', onclick: () => navigator.clipboard?.writeText(topic).then(() => toast(`คัดลอก ${topic}`)) }, '⧉')),
       el('td', { class: 'state' }),
@@ -358,6 +363,36 @@ function renderPinMap(info) {
     );
   }));
   pins.forEach((_, i) => setRowState(i + 1, !!(mask & (1 << i)), false));
+}
+
+// Which pin level switches the relay on. Firmware applies a change at once and keeps the ON/OFF state,
+// so the relay flips immediately when the setting was wrong.
+function polaritySelect(ch, low, supported) {
+  const sel = el('select', {
+    class: 'polarity', 'aria-label': `CH${ch} รีเลย์ทำงานเมื่อ`,
+    disabled: !supported,
+    title: supported ? 'โมดูลออปโตส่วนใหญ่ = LOW · ถ้ากด ON แล้วไฟ LED ของช่องไม่ติด ให้เปลี่ยนเป็นอีกแบบ'
+      : 'เฟิร์มแวร์รุ่นนี้ตั้งได้ทีเดียวทุกช่อง (ช่องติ๊ก Active-LOW ด้านบน) — อัปเดตเฟิร์มแวร์เพื่อตั้งแยกแต่ละช่อง',
+  },
+  el('option', { value: 'low' }, 'LOW (Active-LOW)'),
+  el('option', { value: 'high' }, 'HIGH (Active-HIGH)'));
+  sel.value = low ? 'low' : 'high';
+  sel.addEventListener('change', async () => {
+    const wantLow = sel.value === 'low';
+    sel.disabled = true;
+    try {
+      const res = await request({ cmd: 'polarity', ch, active_low: wantLow });
+      if (!res.ok) throw new Error(res.error || 'error');
+      if (lastInfo) lastInfo.low_mask = res.low_mask;
+      toast(`CH${ch}: รีเลย์ทำงานเมื่อ ${wantLow ? 'LOW' : 'HIGH'} แล้ว (บันทึกลงบอร์ด) — ลองกด ON / OFF ทดสอบ`, 5000);
+    } catch (err) {
+      sel.value = wantLow ? 'high' : 'low';
+      toast(`เปลี่ยนไม่สำเร็จ: ${err.message}`, 5000);
+    } finally {
+      sel.disabled = false;
+    }
+  });
+  return sel;
 }
 
 function setRowState(ch, on, flash = true) {
@@ -412,6 +447,7 @@ async function saveConfig() {
   if (f.mqtt_pass.value) payload.mqtt_pass = f.mqtt_pass.value;
   if (!payload.device_id) delete payload.device_id;
   if (lastInfo?.safe_pins) payload.relay_pins = picker.getPins();   // firmware >= 1.0.6
+  if (lastInfo?.low_mask !== undefined) delete payload.active_low;   // polarity is saved per channel from the relay table
   if (payload.relay_pins && !payload.relay_pins.length) return toast('เลือกขารีเลย์อย่างน้อย 1 ขา');
 
   // never echo passwords into the console log

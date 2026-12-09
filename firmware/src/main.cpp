@@ -62,7 +62,7 @@ struct Config {
   String base = "home";
   String tz = "ICT-7";        // POSIX TZ string; Thailand = UTC+7
   uint8_t relayCount = sizeof(DEFAULT_PINS);
-  bool activeLow = true;      // most opto relay boards are active-LOW
+  uint16_t lowMask = 0xFFFF;  // bit n = channel n+1 is active-LOW (most opto relay boards); 0 = active-HIGH
   bool restoreState = true;   // restore relay states after power loss
 } cfg;
 
@@ -139,7 +139,9 @@ static void loadConfig() {
   cfg.deviceId = prefs.getString("device_id", "");
   cfg.base = prefs.getString("base", "home");
   cfg.tz = prefs.getString("tz", "ICT-7");
-  cfg.activeLow = prefs.getBool("active_low", true);
+  // per-channel polarity (firmware >= this change); older boards stored one flag for all channels
+  cfg.lowMask = prefs.isKey("low_mask") ? prefs.getUShort("low_mask", 0xFFFF)
+                                        : (prefs.getBool("active_low", true) ? 0xFFFF : 0);
   cfg.restoreState = prefs.getBool("restore", true);
 
   // Relay pins: user selection ("pins" blob, firmware >= 1.0.6) or the default map.
@@ -174,9 +176,11 @@ static void factoryReset() {
 
 // ---------- Relays ----------
 static inline bool relayOn(uint8_t idx) { return relayMask & (1u << idx); }
+static inline bool chLow(uint8_t idx) { return cfg.lowMask & (1u << idx); }
+static inline uint16_t chBits() { return (1u << cfg.relayCount) - 1; }
 
 static void writeRelayPin(uint8_t idx) {
-  digitalWrite(relayPins[idx], (relayOn(idx) ^ cfg.activeLow) ? HIGH : LOW);
+  digitalWrite(relayPins[idx], (relayOn(idx) ^ chLow(idx)) ? HIGH : LOW);
 }
 
 static void publishRelayState(uint8_t idx) {
@@ -211,7 +215,7 @@ static bool setRelay(uint8_t idx, String cmd, const char* source = "mqtt") {
   // e.g. "# relay CH3 GPIO18 -> ON (pin LOW, active-low) [mqtt]"
   Serial.printf("# relay CH%u GPIO%u -> %s (pin %s, active-%s) [%s]\n", idx + 1, relayPins[idx],
                 target ? "ON" : "OFF", digitalRead(relayPins[idx]) ? "HIGH" : "LOW",
-                cfg.activeLow ? "low" : "high", source);
+                chLow(idx) ? "low" : "high", source);
   publishRelayState(idx);   // always echo, even if unchanged (confirms command to UI)
   return true;
 }
@@ -227,7 +231,7 @@ static void initRelays() {
   relayMask &= (1u << cfg.relayCount) - 1;
   for (uint8_t i = 0; i < cfg.relayCount; i++) {
     // set the level BEFORE switching to output to avoid a glitch on boot
-    digitalWrite(relayPins[i], (relayOn(i) ^ cfg.activeLow) ? HIGH : LOW);
+    writeRelayPin(i);
     pinMode(relayPins[i], OUTPUT);
   }
 }
@@ -1155,7 +1159,8 @@ static void handleCommand(const char* line) {
     i["mqtt_user"] = cfg.mqttUser;
     i["has_mqtt_pass"] = !cfg.mqttPass.isEmpty();
     i["relay_count"] = cfg.relayCount;
-    i["active_low"] = cfg.activeLow;
+    i["active_low"] = (cfg.lowMask & chBits()) == chBits();   // true = every channel active-LOW
+    i["low_mask"] = cfg.lowMask & chBits();                     // bit n = CH n+1 active-LOW
     i["restore_state"] = cfg.restoreState;
     i["tz"] = cfg.tz;
     i["time"] = localTimeStr();
@@ -1258,7 +1263,11 @@ static void handleCommand(const char* line) {
     putStr("device_id"); putStr("base"); putStr("tz");
     if (req["mqtt_port"].is<int>()) prefs.putUShort("mqtt_port", req["mqtt_port"].as<uint16_t>());
     if (req["mqtt_tls"].is<bool>()) prefs.putBool("mqtt_tls", req["mqtt_tls"].as<bool>());
-    if (req["active_low"].is<bool>()) prefs.putBool("active_low", req["active_low"].as<bool>());
+    if (req["active_low"].is<bool>()) {             // one setting for every channel (older web app)
+      prefs.putBool("active_low", req["active_low"].as<bool>());
+      prefs.putUShort("low_mask", req["active_low"].as<bool>() ? 0xFFFF : 0);
+    }
+    if (req["low_mask"].is<int>()) prefs.putUShort("low_mask", req["low_mask"].as<uint16_t>());
     if (req["restore_state"].is<bool>()) prefs.putBool("restore", req["restore_state"].as<bool>());
     bool pinsChanged = newCount > 0 &&
                        (newCount != cfg.relayCount || memcmp(newPins, relayPins, newCount) != 0);
@@ -1307,6 +1316,28 @@ static void handleCommand(const char* line) {
     d["type"] = "relay";
     d["ch"] = ch;
     d["state"] = relayOn(ch - 1) ? "ON" : "OFF";
+    reply(d);
+
+  } else if (cmd == "polarity") {
+    // {"cmd":"polarity","ch":3,"active_low":false} — applies at once (no reboot) and is saved.
+    // The relay keeps its ON/OFF state; only the pin level that means ON changes.
+    int ch = req["ch"] | 0;
+    if (ch < 1 || ch > cfg.relayCount || !req["active_low"].is<bool>()) { replyError("polarity", "bad ch/active_low"); return; }
+    if (req["active_low"].as<bool>()) cfg.lowMask |= (1u << (ch - 1));
+    else cfg.lowMask &= ~(1u << (ch - 1));
+    prefs.begin("cfg", false);
+    prefs.putUShort("low_mask", cfg.lowMask);
+    prefs.end();
+    writeRelayPin(ch - 1);
+    Serial.printf("# relay CH%d GPIO%u is now active-%s (pin %s while %s)\n", ch, relayPins[ch - 1],
+                  chLow(ch - 1) ? "low" : "high", digitalRead(relayPins[ch - 1]) ? "HIGH" : "LOW",
+                  relayOn(ch - 1) ? "ON" : "OFF");
+    JsonDocument d;
+    d["ok"] = true;
+    d["type"] = "polarity";
+    d["ch"] = ch;
+    d["active_low"] = chLow(ch - 1);
+    d["low_mask"] = cfg.lowMask & chBits();
     reply(d);
 
   } else if (cmd == "reboot") {

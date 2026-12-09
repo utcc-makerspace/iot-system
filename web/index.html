@@ -203,7 +203,7 @@
               <label>Timezone (สำหรับตั้งเวลา) <input name="tz" value="ICT-7" maxlength="40" title="POSIX TZ — ประเทศไทย = ICT-7" /></label>
               <div class="checks">
                 <label class="check"><input type="checkbox" name="mqtt_tls" /> ใช้ TLS (MQTTS — Cloud broker port 8883)</label>
-                <label class="check"><input type="checkbox" name="active_low" checked /> รีเลย์ Active-LOW</label>
+                <label class="check" id="active-low-all"><input type="checkbox" name="active_low" checked /> รีเลย์ Active-LOW (ทุกช่อง)</label>
                 <label class="check"><input type="checkbox" name="restore_state" checked /> คืนสถานะหลังไฟดับ</label>
               </div>
               <div class="actions span2">
@@ -255,13 +255,25 @@
         <div class="table-wrap">
           <table class="pinmap">
             <thead>
-              <tr><th>ช่อง</th><th>ESP32 pin</th><th>ตำแหน่งบน DevKitC</th><th>ต่อเข้า</th><th>MQTT topic (สั่งงาน)</th><th>สถานะ</th><th>ทดสอบ</th></tr>
+              <tr><th>ช่อง</th><th>ESP32 pin</th><th>ตำแหน่งบน DevKitC</th><th>ต่อเข้า</th><th title="ระดับสัญญาณที่ทำให้รีเลย์ช่องนี้ทำงาน">รีเลย์ทำงานเมื่อ</th><th>MQTT topic (สั่งงาน)</th><th>สถานะ</th><th>ทดสอบ</th></tr>
             </thead>
             <tbody id="prov-relays">
-              <tr><td colspan="7" class="muted">เชื่อมต่อบอร์ดผ่าน USB เพื่อดูผังขาและทดสอบรีเลย์</td></tr>
+              <tr><td colspan="8" class="muted">เชื่อมต่อบอร์ดผ่าน USB เพื่อดูผังขาและทดสอบรีเลย์</td></tr>
             </tbody>
           </table>
         </div>
+        <details class="polarity-help">
+          <summary>กด ON แล้วอุปกรณ์ดับ / กด OFF แล้วติด? — แก้ได้ 2 ทาง</summary>
+          <ol>
+            <li><b>ดูไฟ LED ของช่องนั้นบนโมดูลรีเลย์</b> ขณะกด ON ในตารางด้านบน</li>
+            <li><b>LED ไม่ติดตอนสั่ง ON (แต่ติดตอน OFF)</b> → ระดับสัญญาณไม่ตรงกับโมดูล:
+              เปลี่ยนช่อง “รีเลย์ทำงานเมื่อ” ของช่องนั้นเป็นอีกแบบ — มีผลทันทีและบันทึกลงบอร์ด ไม่ต้องรีบูต
+              <span class="muted">(โมดูลออปโตส่วนใหญ่เป็น LOW · บางรุ่นมีจัมเปอร์ H/L ให้เลือกบนบอร์ด — ตั้งให้ตรงกับจัมเปอร์)</span></li>
+            <li><b>LED ติดตอนสั่ง ON ถูกแล้ว แต่อุปกรณ์กลับทำงานตรงข้าม</b> → สายโหลดต่อที่ขา <b>NC</b>:
+              ปิดเบรกเกอร์ก่อน แล้วย้ายสายจาก NC ไป <b>NO</b> (COM ไว้ที่เดิม) — อย่าแก้ด้วยการสลับระดับสัญญาณ
+              เพราะถ้าบอร์ดดับหรือรีบูต อุปกรณ์จะติดค้าง</li>
+          </ol>
+        </details>
       </div>
 
       <div class="card">

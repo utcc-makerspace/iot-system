@@ -249,6 +249,10 @@ label.check.small { font-size: .82rem; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --wire-gnd: #cbd5e1; } }
 :root[data-theme="dark"] { --wire-gnd: #cbd5e1; }
 .wiring-wrap { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); overflow: hidden; }
+.pinmap select.polarity { font-size: .85rem; padding: 3px 6px; min-width: 11rem; }
+.polarity-help { margin-top: 12px; font-size: .92rem; }
+.polarity-help summary { cursor: pointer; font-weight: 600; }
+.polarity-help ol { margin: 8px 0 0; padding-left: 1.3rem; display: grid; gap: 6px; }
 .wiring-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--border); }
 .wiring-bar .btn.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .wiring-stage { overflow-x: auto; }
