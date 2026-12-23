@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8">
+<title>แฝดดิจิทัลฟาร์มอัจฉริยะ</title>
+<meta name="description" content="แฝดดิจิทัลฟาร์มจำลอง ลองเปลี่ยนเทคโนโลยีไร้สายและระยะทางของเซนเซอร์แต่ละจุด แล้วดูว่าข้อมูลยังมาถึงมือถือหรือไม่">
+<link rel="icon" type="image/svg+xml" href="img/logo-icon.svg">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&family=Kanit:wght@500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10170f);--ink:light-dark(#1b2419,#eaf1e6);--mut:light-dark(#55614f,#a5b39d);--line:light-dark(#d5dfcf,#2f3b2b);--soft:light-dark(#eef5e9,#1a2418);--green:light-dark(#23752f,#74cf7d);--orange:light-dark(#b84a0a,#ff9a57);--red:light-dark(#b3261e,#ff8d84);--amber:light-dark(#855900,#f2bd4b);--field:#24512b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Sarabun,"TH Sarabun New",Tahoma,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Kanit,Sarabun,Tahoma,sans-serif;font-weight:600;line-height:1.2;margin:0}
+h1{font-size:clamp(30px,4vw,42px)}h2{font-size:26px}h3{font-size:20px}
+p{margin:6px 0;max-width:70ch}small{font-size:14px;color:var(--mut)}
+.band{padding:22px max(16px,calc((100vw - 1280px)/2))}
+header{background:var(--field);color:#fff}header p{color:#d8ead3}
+.bar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding-block:12px;border-bottom:1px solid var(--line)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+button,select{font:inherit;color:inherit;min-height:44px;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:0 14px;cursor:pointer}
+.seg button{border:0;border-radius:0}.seg button+button{border-left:1px solid var(--line)}
+button[aria-pressed=true]{background:var(--field);color:#fff}
+:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+label.ck{display:inline-flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}input[type=checkbox]{width:20px;height:20px;accent-color:#24762f}
+input[type=range]{width:100%;height:44px;accent-color:#24762f}
+#clock{font:600 26px Kanit,Tahoma;min-width:3.2em;font-variant-numeric:tabular-nums}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:20px;align-items:start}
+.scroll{overflow-x:auto}.scene{border-radius:12px;background:#b5d78e}
+.scene svg{display:block;width:100%;min-width:700px;font-family:Sarabun,Tahoma,sans-serif}
+.node{cursor:pointer}.node:focus-visible{outline:none}.node:focus-visible .chip,.node.sel .chip{stroke:#111;stroke-width:4}
+.phone{background:#1d231c;border-radius:30px;padding:26px 10px 18px}
+.screen{background:var(--bg);border-radius:14px;padding:12px;display:grid;gap:10px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tile{background:var(--soft);border-radius:10px;padding:8px 10px}.tile b{display:block;font:600 25px/1.2 Kanit,Tahoma;font-variant-numeric:tabular-nums}
+.pump{width:100%;min-height:58px;font:600 20px Kanit,Tahoma;border:0;background:var(--soft);display:flex;justify-content:space-between;align-items:center}
+.pump[aria-pressed=true]{background:#24762f}
+#msg{font-size:15px;min-height:3em}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px}
+table{border-collapse:collapse;width:100%}th,td{text-align:start;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:14px;color:var(--mut);font-weight:600}
+.ctl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:16px;align-items:end;margin-block:12px}.ctl select{width:100%}
+.verdict{padding:10px 12px;border-radius:8px;background:var(--soft);font-weight:600}
+.ok{color:var(--green)}.weak{color:var(--amber)}.lost{color:var(--red)}
+#chart{display:block;width:100%;height:180px}
+#log{list-style:none;padding:0;margin:8px 0;font:14px/1.5 Consolas,monospace}#log li{padding:5px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.rg{display:grid;grid-template-columns:170px minmax(0,1fr) 250px;gap:6px 18px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.rg small{display:block}.trk{position:relative;height:34px;background:repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px 25%)}
+.trk i{position:absolute;top:10px;height:14px;left:0;border-radius:0 7px 7px 0}.trk u{position:absolute;top:4px;width:26px;height:26px;margin-left:-13px;border-radius:50%;background:var(--ink);color:var(--bg);font:600 14px/26px Kanit,Tahoma;text-align:center;text-decoration:none}
+.trk span{position:absolute;top:5px;left:8px;font-size:14px;color:#fff}
+.ax{display:flex;justify-content:space-between;font-size:14px;color:var(--mut)}
+@media(max-width:900px){.main,.two{grid-template-columns:minmax(0,1fr)}.rg{grid-template-columns:minmax(0,1fr)}.rg.head>:not(.ax){display:none}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:3px 0;display:grid;grid-template-columns:7em minmax(0,1fr)}.stack td::before{content:attr(data-l);color:var(--mut)}.ctl{grid-template-columns:minmax(0,1fr)}}
+</style></head><body>
+<header class="band"><a href="./" style="display:inline-flex;align-items:center;min-height:44px;color:#fff">← กลับหน้า PlugPilot</a><h1>แฝดดิจิทัลฟาร์มอัจฉริยะ</h1>
+<p>แตะอุปกรณ์ในภาพ แล้วลองเปลี่ยนเทคโนโลยีไร้สายกับระยะทาง ดูว่าข้อมูลยังมาถึงมือถือหรือไม่</p>
+<small style="color:#d8ead3">ค่าทั้งหมดเป็นข้อมูลจำลอง ยังไม่ได้ต่อกับบอร์ดจริง</small></header>
+
+<div class="band bar">
+ <span id="clock">09:20</span>
+ <span class="seg" id="speed" role="group" aria-label="ความเร็วเวลา"></span>
+ <span class="seg" id="sky" role="group" aria-label="สภาพอากาศ"></span>
+ <label class="ck"><input type="checkbox" id="net" checked>อินเทอร์เน็ตที่บ้าน</label>
+ <label class="ck"><input type="checkbox" id="cell" checked>สัญญาณมือถือในแปลง</label>
+ <label>ชุดเทคโนโลยี <select id="preset"></select></label>
+</div>
+
+<div class="band main">
+ <div class="scroll scene"><svg id="svg" viewBox="0 0 1200 680" role="group" aria-label="ภาพฟาร์มจำลอง">
+ <defs>
+  <linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop id="s0" offset="0" stop-color="#9fd0f2"/><stop id="s1" offset="1" stop-color="#f4faff"/></linearGradient>
+  <linearGradient id="gg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cfe6b0"/><stop offset="1" stop-color="#9cc873"/></linearGradient>
+  <linearGradient id="wg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cc3ee"/><stop offset="1" stop-color="#2f80bd"/></linearGradient>
+  <g id="pl"><path d="M0 0C-6-10-14-14-18-12-12-6-6-3 0 0Z" fill="#3e8e2f"/><path d="M0 0C6-12 14-16 19-13 12-6 6-2 0 0Z" fill="#4fa83a"/><path d="M0 0C-2-12 0-22 3-26 5-16 3-7 0 0Z" fill="#5dbb45"/></g>
+ </defs>
+ <rect width="1200" height="300" fill="url(#sg)"/><circle id="sun" r="34" fill="#ffd45c"/>
+ <path d="M0 260C120 190 250 195 360 250 470 200 600 205 720 256 900 215 1050 220 1200 255V320H0Z" fill="#a9cf84"/>
+ <path d="M0 262C300 244 800 270 1200 256V680H0Z" fill="url(#gg)"/>
+ <path d="M70 300H690L720 665H25Z" fill="#c79e68"/><g fill="#b08754"><path d="M66 330H692L695 352H63Z"/><path d="M60 395H698L700 420H57Z"/><path d="M52 465H704L706 492H49Z"/><path d="M43 540H710L712 568H40Z"/><path d="M34 615H716L718 645H31Z"/></g>
+ <g id="plants"></g>
+ <path id="pipe" d="M262 640V312H670M262 380H680M262 450H686M262 525H692M262 600H700" fill="none" stroke="#2f7fc0" stroke-width="5"/>
+ <path id="flow" d="M262 640V312H670M262 380H680M262 450H686M262 525H692M262 600H700" fill="none" stroke="#c9ecff" stroke-width="3" stroke-dasharray="6 14"/>
+ <ellipse cx="118" cy="600" rx="112" ry="52" fill="#80694a"/><ellipse id="pond" cx="118" cy="602" rx="106" ry="46" fill="url(#wg)"/>
+ <path d="M205 622L250 640" stroke="#2f7fc0" stroke-width="8"/><rect x="236" y="622" width="52" height="36" rx="8" fill="#4a5563"/><circle id="imp" cx="262" cy="640" r="12" fill="#9aa6b4" stroke="#2d343d" stroke-width="3" stroke-dasharray="9 5"/>
+ <g><path d="M812 300H948V372H812Z" fill="#fff8ec"/><path d="M905 300H948V372H905Z" fill="#eadfc9"/><path d="M795 304L880 246 965 304Z" fill="#c0522f"/><path d="M880 246L965 304H905Z" fill="#a04022"/><rect x="866" y="330" width="28" height="42" fill="#8a6a45"/><rect x="826" y="318" width="26" height="22" fill="#bfe3f7"/><path d="M930 280V222" stroke="#333" stroke-width="4"/><circle cx="930" cy="220" r="5" fill="#333"/></g>
+ <g id="tower" fill="none" stroke="#5d6877" stroke-width="4"><path d="M1108 345L1130 165 1152 345M1115 290H1145M1120 235H1140"/><circle cx="1130" cy="160" r="6" fill="#5d6877"/></g>
+ <g id="sat" transform="translate(300 52)"><rect x="-12" y="-14" width="24" height="28" rx="3" fill="#e9edf2" stroke="#4d5866" stroke-width="2"/><path d="M-50-9h34v18h-34zM16-9h34v18H16z" fill="#2b6cb0" stroke="#1d3f66" stroke-width="2"/></g>
+ <g id="rain" stroke="#4e87b5" stroke-width="2" opacity="0"></g>
+ <rect id="night" width="1200" height="680" fill="#07132e" opacity="0" pointer-events="none"/>
+ <g id="hw"></g><g id="links" fill="none" stroke-width="3.5"></g>
+ <g><path d="M640 118C586 118 578 66 626 60 628 18 690 6 712 38 734 8 802 14 806 56 856 58 862 118 812 118Z" fill="#fff" stroke="#1d6fa5" stroke-width="4"/><text x="720" y="78" text-anchor="middle" font-size="24" font-weight="700" fill="#1d6fa5">MQTT Broker</text><text id="q" x="720" y="104" text-anchor="middle" font-size="19" fill="#4a525c"></text></g>
+ <g><rect x="1040" y="14" width="52" height="92" rx="9" fill="#1d231c"/><rect x="1045" y="24" width="42" height="70" rx="3" fill="#dff2da"/><path d="M1052 74l9-14 8 8 11-20" fill="none" stroke="#24762f" stroke-width="4"/><text x="1102" y="66" font-size="21" font-weight="700" fill="#1b2419" stroke="#fff" stroke-width="4" paint-order="stroke">มือถือ</text></g>
+ <g><rect x="800" y="380" width="160" height="32" rx="8" fill="#fff"/><text x="880" y="403" text-anchor="middle" font-size="20" font-weight="700" fill="#5d4527">เกตเวย์ที่บ้าน</text></g>
+ <g id="nodes"></g><g id="pk"></g>
+ </svg></div>
+
+ <div class="phone"><div class="screen">
+  <h3>แดชบอร์ดมือถือ</h3>
+  <div class="g2" id="tiles"></div>
+  <button class="pump" id="pump" aria-pressed="false"><span>ปั๊มน้ำ</span><span id="pst">OFF</span></button>
+  <label class="ck"><input type="checkbox" id="auto" checked>รดน้ำอัตโนมัติ</label>
+  <label>เริ่มรดเมื่อความชื้นดินต่ำกว่า <b id="thv">35%</b><input type="range" id="th" min="20" max="50" value="35"></label>
+  <div id="msg" role="status"></div>
+ </div></div>
+</div>
+
+<div class="band two" style="background:var(--soft)">
+ <section><h2 id="dn"></h2><p id="dw"></p>
+  <div class="ctl"><label>เทคโนโลยีไร้สาย<select id="tech"></select></label><label>ระยะถึงเกตเวย์: <b id="dv"></b><input type="range" id="dist" min="0" max="100"></label></div>
+  <p class="verdict" id="vd"></p>
+  <table><thead><tr><th>ค่าที่วัด</th><th>ในแปลงจริง</th><th>ในแฝดดิจิทัล</th></tr></thead><tbody id="vals"></tbody></table>
+ </section>
+ <section><h3 id="ct"></h3><svg id="chart" role="img"></svg><small>เส้นที่ขาดช่วง คือเวลาที่ข้อมูลส่งมาไม่ถึง</small>
+  <h3 style="margin-top:20px">ข้อความ MQTT ล่าสุด</h3><ul id="log"></ul></section>
+</div>
+
+<section class="band"><h2>แต่ละเทคโนโลยีไปได้ไกลแค่ไหน</h2>
+ <p>แถบสีเข้มคือระยะที่ใช้ได้สบาย แถบสีอ่อนคือเริ่มไม่แน่นอน วงกลมคืออุปกรณ์ในฟาร์มที่ใช้เทคโนโลยีนั้นอยู่ ตามหมายเลขในภาพ</p>
+ <div class="rg head"><span></span><div class="ax"><span>1 ม.</span><span>12 ม.</span><span>140 ม.</span><span>1.7 กม.</span><span>20 กม.</span></div><span></span></div>
+ <div id="ranges"></div>
+ <p><small>ระยะเป็นค่าโดยประมาณในที่โล่ง ต้นไม้ อาคาร ความสูงของเสาอากาศ และฝน ทำให้ระยะจริงสั้นลง ควรทดสอบในแปลงก่อนซื้อจำนวนมาก</small></p></section>
+
+<section class="band"><h2>เซนเซอร์และอุปกรณ์ที่ใช้ในแต่ละจุด</h2>
+ <table class="stack"><thead><tr><th>จุดติดตั้ง</th><th>วัดหรือทำอะไร</th><th>ตัวอย่างอุปกรณ์</th><th>ต่อกับ ESP32</th><th>ไร้สายที่แนะนำ</th></tr></thead><tbody id="kit"></tbody></table></section>
+
+<script>
+{
+const $=i=>document.getElementById(i),NS='http://www.w3.org/2000/svg',calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+// ระยะเป็นเมตร: good = ใช้ได้สบาย, max = ไกลสุดโดยประมาณ, via = ผ่านอะไร
+const T={
+ ble:{n:'Bluetooth LE',b:'2.4 GHz',good:10,max:50,via:'gw',c:'#5b4bb5',u:'ประหยัดไฟ เหมาะกับจุดใกล้ตัว'},
+ zig:{n:'Zigbee',b:'2.4 GHz',good:40,max:100,via:'gw',c:'#7a5200',u:'ประหยัดไฟ ส่งต่อเป็น mesh เพิ่มระยะได้'},
+ wifi:{n:'Wi-Fi',b:'2.4 / 5 GHz',good:30,max:100,via:'gw',img:1,c:'#0b6b8a',u:'เร็ว ส่งภาพได้ แต่กินไฟ'},
+ halow:{n:'Wi-Fi HaLow',b:'ต่ำกว่า 1 GHz',good:500,max:1000,via:'gw',img:1,c:'#8a2f7a',u:'ส่งภาพในสวนได้ อุปกรณ์ยังน้อย'},
+ lora:{n:'LoRa',b:'ไทย 920–925 MHz',good:2000,max:5000,via:'gw',c:'#23752f',u:'ไกล ประหยัดไฟ ส่งข้อมูลได้น้อย'},
+ nb:{n:'NB-IoT',b:'ไทย 900 MHz',via:'cell',c:'#a14300',u:'ประหยัดไฟ มีค่าซิม ส่งภาพไม่ได้'},
+ lte:{n:'4G / 5G',b:'700–2600 MHz',via:'cell',img:1,c:'#b3261e',u:'เร็ว ส่งภาพได้ มีค่าแพ็กเกจ กินไฟ'},
+ sat:{n:'ดาวเทียม',b:'Ku / Ka 12–30 GHz',via:'sat',img:1,c:'#2b4a9b',u:'ใช้ได้แม้ไม่มีเสามือถือ แต่แพงและกินไฟ'}};
+const D={
+ soilA:{n:'ดิน แปลง A',w:'หัววัดความชื้นดินที่ใช้ตัดสินใจรดน้ำ',x:300,y:455,cx:300,cy:492,t:'lora',d:800,m:[['moist','ความชื้นดิน','%',0],['soilT','อุณหภูมิดิน','°C',1]]},
+ soilB:{n:'ดิน แปลง B',w:'หัววัดธาตุอาหารและความเค็มของดิน',x:520,y:505,cx:520,cy:542,t:'lora',d:950,m:[['moistB','ความชื้นดิน','%',0],['ec','ค่า EC','mS/cm',2],['ph','ค่า pH','',1]]},
+ wx:{n:'สถานีอากาศ',w:'บอกแดด ฝน ลม เพื่อคาดการณ์การให้น้ำ',x:405,y:345,cx:405,cy:382,t:'lora',d:700,m:[['temp','อุณหภูมิอากาศ','°C',1],['hum','ความชื้นอากาศ','%',0],['lux','แสง','klx',0],['wind','ลม','กม./ชม.',0],['rain','ฝน','มม./ชม.',0]]},
+ pond:{n:'ระดับน้ำบ่อ',w:'กันปั๊มเดินแห้งเมื่อน้ำใกล้หมด',x:90,y:545,cx:98,cy:452,t:'lora',d:1200,m:[['level','ระดับน้ำ','%',0]]},
+ pump:{n:'กล่องปั๊ม',w:'รับคำสั่งเปิดปิด และส่งสถานะจริงกลับมา',x:262,y:600,cx:398,cy:630,t:'lora',d:1200,m:[['on','สถานะปั๊ม','',0],['flow','อัตราไหล','ล./นาที',0],['bar','แรงดันท่อ','บาร์',1],['amp','กระแสไฟ','A',1]]},
+ gh:{n:'โรงเรือน',w:'อุณหภูมิ ความชื้น และ CO₂ ในโรงเรือน',x:1075,y:470,cx:1080,cy:525,t:'zig',d:35,m:[['gT','อุณหภูมิ','°C',1],['gH','ความชื้น','%',0],['co2','CO₂','ppm',0]]},
+ cam:{n:'กล้องแปลง',w:'ภาพพืชและผู้บุกรุก ใช้ข้อมูลมากกว่าเซนเซอร์หลายพันเท่า',x:610,y:345,cx:610,cy:382,t:'lte',d:900,img:1,m:[['fps','ภาพที่ส่ง','ภาพ/นาที',0]]},
+ rfid:{n:'ประตูคอก RFID',w:'อ่านเบอร์หูสัตว์ย่าน 134.2 kHz ในระยะไม่เกินราว 1 เมตร แล้วเครื่องอ่านส่งต่อด้วยไร้สายอีกช่วง',x:790,y:560,cx:800,cy:630,t:'wifi',d:25,m:[['cows','ผ่านประตูวันนี้','ตัว',0]]}};
+const K=Object.keys(D);K.forEach((k,i)=>{D[k].i=i+1;D[k].t0=D[k].t;D[k].d0=D[k].d});
+const KIT=[['ดิน แปลง A','ความชื้นและอุณหภูมิดิน','Capacitive soil v1.2, DS18B20','ADC, 1-Wire','LoRa'],['ดิน แปลง B','EC, pH, ธาตุอาหาร N-P-K','หัววัดดิน 7-in-1 แบบ RS485','RS485 (Modbus) ผ่าน MAX485','LoRa'],['สถานีอากาศ','อุณหภูมิ ความชื้น แสง ลม ฝน','BME280, BH1750, ถ้วยลม, ถังวัดฝน','I²C, นับพัลส์','LoRa หรือ NB-IoT'],['ระดับน้ำบ่อ','ระยะผิวน้ำ','JSN-SR04T แบบกันน้ำ','ขา Trig / Echo','LoRa'],['กล่องปั๊ม','เปิดปิดปั๊ม วัดน้ำไหล แรงดัน กระแส','รีเลย์ + คอนแทคเตอร์, YF-S201, PZEM-004T','GPIO, นับพัลส์, UART','LoRa หรือ NB-IoT'],['โรงเรือน','อุณหภูมิ ความชื้น CO₂','SHT31, MH-Z19','I²C, UART','Zigbee หรือ Wi-Fi'],['กล้องแปลง','ภาพนิ่งและวิดีโอ','ESP32-CAM หรือกล้อง 4G','ในตัว','4G, HaLow หรือ Wi-Fi ถ้าใกล้'],['ประตูคอก RFID','เบอร์หูสัตว์','เครื่องอ่าน LF 134.2 kHz','UART','Wi-Fi หรือ LoRa']];
+const PRE={mix:['ผสมตามงาน (แนะนำ)',null],lora:['LoRa ทั้งหมด','lora'],wifi:['Wi-Fi ทั้งหมด','wifi'],nb:['NB-IoT ทั้งหมด','nb'],lte:['4G ทั้งหมด','lte']};
+
+const S={t:560,speed:1,sky:'sun',net:true,cell:true,auto:true,th:35,sel:'soilA',on:0,moist:51,moistB:58,level:82,cows:0,blind:0};
+const tw={},hist={},log=[];K.forEach(k=>{tw[k]={v:{},t:-1e9};hist[k]=[]});
+let desired=0,note='',lastCmd=-99,ready=false;
+const h=()=>S.t/60%24,rnd=n=>(Math.random()-.5)*n;
+const sun=()=>Math.max(0,Math.sin((h()-6)/12*Math.PI))*{sun:1,cloud:.4,rain:.15}[S.sky];
+function real(){const s=sun(),T0=27+6*Math.sin((h()-9)/12*Math.PI)-{sun:0,cloud:1.5,rain:3.5}[S.sky],r=S.sky=='rain';
+ return{moist:S.moist,soilT:T0-2,moistB:S.moistB,ec:1.2+(60-S.moistB)/80,ph:6.4,temp:T0,hum:r?93:Math.max(45,88-(T0-22)*3.2),lux:s*95,wind:r?22:6+s*6,rain:r?18:0,level:S.level,on:S.on,flow:S.on?42:0,bar:S.on?1.8:0,amp:S.on?4.6:0,gT:T0+s*4,gH:Math.max(50,84-s*14),co2:430+(s>.1?-30:110),fps:s>.03?6:2,cows:S.cows}}
+const fd=d=>d>=1000?(d/1000).toFixed(d<9950?1:0)+' กม.':Math.round(d)+' ม.';
+// สถานะการเชื่อมต่อ: [ระดับ, เหตุผล]
+function link(k){const d=D[k],t=T[d.t];
+ if(d.img&&!t.img)return['lost',`${t.n} ส่งภาพไม่ได้ เพราะรับข้อมูลได้น้อยเกินไป ลองใช้ 4G หรือ HaLow`];
+ if(t.via=='cell')return S.cell?['ok','ส่งตรงไปเสาสัญญาณมือถือ ไม่ต้องใช้เกตเวย์ที่บ้าน']:['lost','ไม่มีสัญญาณมือถือในแปลง ต้องใช้ LoRa กับเกตเวย์แทน'];
+ if(t.via=='sat')return S.sky=='rain'?['weak','ฝนตกหนัก สัญญาณดาวเทียมอ่อนลง']:['ok','ส่งขึ้นดาวเทียมโดยตรง ใช้ได้ทุกที่ที่เห็นท้องฟ้า'];
+ if(d.d>t.max)return['lost',`ไกลเกินไป ${t.n} ไปได้ราว ${fd(t.max)} แต่จุดนี้อยู่ห่าง ${fd(d.d)}`];
+ if(!S.net)return['lost','สัญญาณถึงเกตเวย์ แต่อินเทอร์เน็ตที่บ้านล่ม ข้อมูลจึงขึ้น Broker ไม่ได้'];
+ if(d.d>t.good)return['weak',`อยู่ปลายระยะของ ${t.n} ข้อมูลหายเป็นช่วง ควรเพิ่มตัวทวนสัญญาณหรือเปลี่ยนเทคโนโลยี`];
+ return['ok',`${t.n} ถึงเกตเวย์สบาย ใช้ได้ถึงราว ${fd(t.good)} โดยไม่มีปัญหา`]}
+const hhmm=t=>{t=((t%1440)+1440)%1440;return String(t/60|0).padStart(2,'0')+':'+String(t%60|0).padStart(2,'0')};
+const say=(m)=>{log.unshift(hhmm(S.t)+'  '+m);log.length=Math.min(log.length,7)};
+const fmt=(m,v)=>v==null?'–':m[0]=='on'?(v?'ON':'OFF'):v.toFixed(m[3])+(m[2]?' '+m[2]:'');
+
+function send(k,force){const l=link(k)[0],r=real(),okk=l=='ok'||l=='weak'&&(force||Math.random()<.55);
+ if(okk){tw[k]={v:Object.fromEntries(D[k].m.map(m=>[m[0],r[m[0]]])),t:S.t};
+  if(ready)say(`farm1/${k}/state {${D[k].m.slice(0,3).map(m=>`"${m[0]}":${m[0]=='on'?(r.on?'"ON"':'"OFF"'):+r[m[0]].toFixed(m[3])}`).join(',')}}`)}
+ hist[k].push([S.t,okk?r[D[k].m[0][0]]:null]);if(hist[k].length>97)hist[k].shift();
+ if(ready)fly(k,okk,false)}
+function command(v,why){desired=v;lastCmd=S.t;const l=link('pump')[0];say(`farm1/pump/set ${v?'ON':'OFF'}`);fly('pump',l!='lost',true);
+ if(l=='lost'){note=`สั่ง${v?'เปิด':'ปิด'}แล้ว แต่คำสั่งไปไม่ถึงปั๊ม`;return}
+ note=why;setTimeout(()=>{S.on=v&&S.level>10?1:0;if(v&&!S.on)note='กล่องปั๊มไม่ยอมเปิด เพราะน้ำในบ่อต่ำกว่า 10%';send('pump',true);draw()},calm?0:1300)}
+function step(dt){const s=sun(),r=S.sky=='rain',c=(x,a,b)=>Math.min(b,Math.max(a,x)),b=S.t;S.t+=dt;
+ S.moist=c(S.moist+dt*(-.006-.02*s+(S.on?.12:0)+(r?.06:0)),8,75);S.moistB=c(S.moistB+dt*(-.005-.016*s+(S.on?.1:0)+(r?.06:0)),8,75);
+ S.level=c(S.level+dt*(.003-(S.on?.035:0)+(r?.05:0)),0,100);
+ if(S.t/1440|0>b/1440|0)S.cows=0;if((h()>6&&h()<8||h()>16&&h()<18)&&S.cows<48)S.cows=Math.min(48,S.cows+dt*.2);
+ if(S.on&&S.level<=10){S.on=0;note='กล่องปั๊มตัดเองเพื่อกันปั๊มเดินแห้ง น้ำในบ่อต่ำกว่า 10%';send('pump')}
+ S.blind=link('pump')[0]=='lost'?S.blind+dt:0;if(S.on&&S.blind>30){S.on=0;note='ปั๊มขาดการติดต่อเกิน 30 นาที กล่องปั๊มจึงปิดเองเพื่อความปลอดภัย'}
+ K.forEach((k,i)=>{const o=i*1.8;if(((S.t-o)/15|0)>((b-o)/15|0))send(k)});
+ if(ready&&S.auto&&S.t-lastCmd>20){const a=tw.soilA,p=tw.pump.v.on;
+  if(S.t-a.t>60){if(p)command(0,'ข้อมูลดินเก่าเกิน 1 ชั่วโมง จึงสั่งปิดปั๊มไว้ก่อน')}
+  else if(a.v.moist<S.th&&!p&&(tw.pond.v.level??100)>15)command(1,`ดินแห้งกว่า ${S.th}% ระบบเปิดปั๊มให้`);
+  else if(a.v.moist>=S.th+20&&p)command(0,`ดินชื้นถึง ${S.th+20}% แล้ว ระบบปิดปั๊มให้`)}}
+
+// ---------- วาดฉาก ----------
+const mk=(p,t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p.append(e);return e};
+[[325,72,680],[388,66,688],[458,60,694],[532,300,700],[607,300,705]].forEach(([y,a,b])=>{for(let x=a+20;x<b-8;x+=34)mk($('plants'),'use',{href:'#pl',transform:`translate(${x} ${y+8}) scale(${.8+(y-325)/700})`})});
+for(let i=0;i<90;i++){const x=i*137%1200,y=i*83%640;mk($('rain'),'path',{d:`M${x} ${y}l-6 20`})}
+const pole=(x,y,s='')=>`<path d="M${x} ${y+6}V${y-20}" stroke="#6b5b45" stroke-width="5"/>${s}`;
+const sens=(x,y)=>pole(x,y,`<rect x="${x-15}" y="${y-46}" width="30" height="30" rx="5" fill="#fff" stroke="#2e8b3a" stroke-width="3"/><circle cx="${x}" cy="${y-31}" r="5" fill="#2e8b3a"/><path d="M${x+10} ${y-46}l7-20" stroke="#333" stroke-width="3"/>`);
+const HW={soilA:sens(300,455),soilB:sens(520,505),
+ wx:`<path d="M405 350V272M380 272H430" stroke="#5a4c3a" stroke-width="4"/><circle cx="380" cy="272" r="7" fill="#333"/><circle cx="430" cy="272" r="7" fill="#333"/><rect x="389" y="290" width="32" height="26" rx="4" fill="#fff" stroke="#2e8b3a" stroke-width="3"/>`,
+ pond:`<path d="M90 610V500H120" fill="none" stroke="#5a4c3a" stroke-width="5"/><rect x="108" y="498" width="24" height="16" rx="3" fill="#1f2328"/><path d="M114 522l-6 34M126 522l6 34" stroke="#fff" stroke-width="2" stroke-dasharray="4 4"/>`,
+ pump:`<rect x="228" y="560" width="68" height="46" rx="7" fill="#fff" stroke="#e0661b" stroke-width="4"/><circle id="led" cx="245" cy="583" r="7"/><text id="ledt" x="258" y="590" font-size="19" font-weight="700" fill="#1f2328"></text><path d="M286 560l7-24" stroke="#333" stroke-width="3"/>`,
+ gh:`<path d="M990 492V440Q1075 372 1160 440V492Z" fill="#e6f6fb" stroke="#6b8791" stroke-width="4"/><path d="M1075 406V492M1032 414V492M1118 414V492M990 446H1160" stroke="#9db7c0" stroke-width="2"/>`+[1010,1050,1095,1138].map(x=>`<use href="#pl" transform="translate(${x} 490)"/>`).join(''),
+ cam:`<path d="M610 350V270" stroke="#5a4c3a" stroke-width="5"/><rect x="590" y="262" width="36" height="20" rx="4" fill="#fff" stroke="#333" stroke-width="3"/><circle cx="590" cy="272" r="7" fill="#222"/>`,
+ rfid:`<path d="M742 592V520M838 592V520M742 540H838M742 565H838" stroke="#7a5b38" stroke-width="6"/><rect x="826" y="505" width="26" height="34" rx="4" fill="#1f2328"/><path d="M858 512q10 10 0 20" fill="none" stroke="#fff" stroke-width="3"/><g transform="translate(935 560)"><ellipse rx="42" ry="22" fill="#fff"/><path d="M-20-18Q-4-26 8-14 2 6-16 2ZM18 4q16-6 20 6-8 10-20 8Z" fill="#3a2d25"/><path d="M-28 16V38M-14 18V38M20 18V38M32 14V38" stroke="#3a2d25" stroke-width="7"/><path d="M-36-8L-64-22-72-4-46 8Z" fill="#fff"/><path d="M-74-8l10-4 2 12-10 4Z" fill="#e8b7a5"/><path d="M-54-20l-2-12 14 8Z" fill="#3a2d25"/><rect x="-54" y="-24" width="10" height="11" fill="#ffc20a" stroke="#333"/></g>`};
+$('hw').innerHTML=K.map(k=>HW[k]).join('');
+$('nodes').innerHTML=K.map(k=>{const d=D[k];return`<g class="node" data-k="${k}" tabindex="0" role="button"><rect x="${d.x-45}" y="${d.y-75}" width="90" height="80" fill="transparent"/><rect class="chip" x="${d.cx-82}" y="${d.cy-28}" width="${k=='rfid'?186:164}" height="56" rx="9" fill="#fff" stroke="#b9c7b2"/><circle cx="${d.cx-66}" cy="${d.cy-12}" r="12" fill="#1b2419"/><text x="${d.cx-66}" y="${d.cy-6}" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">${d.i}</text><text class="a" x="${d.cx-49}" y="${d.cy-5}" font-size="20" font-weight="700" fill="#1b2419"></text><text class="b" x="${d.cx-74}" y="${d.cy+19}" font-size="18"></text></g>`}).join('');
+const P={},UP={};K.forEach(k=>P[k]=mk($('links'),'path',{}));
+UP.gw=mk($('links'),'path',{d:'M930 218C925 160 880 130 800 112',stroke:'#1d6fa5'});UP.cell=mk($('links'),'path',{d:'M1130 156C1080 125 960 105 850 92',stroke:'#1d6fa5'});UP.sat=mk($('links'),'path',{d:'M352 52C430 40 520 50 590 78',stroke:'#1d6fa5'});
+const PH=mk($('links'),'path',{d:'M850 66C910 40 980 40 1036 54',stroke:'#1d6fa5'});
+const A={soilA:[317,389],soilB:[537,439],wx:[405,272],pond:[108,498],pump:[293,536],gh:[1040,410],cam:[610,262],rfid:[840,505]},E={gw:[930,220],cell:[1130,160],sat:[300,66]};
+const run=[];
+function fly(k,ok,down){if(calm||document.hidden||run.length>26)return;const v=T[D[k].t].via;const seq=down?[[PH,1],[UP[v],1],[P[k],1]]:[[P[k],0],[UP[v],0],[PH,0]];
+ const c=mk($('pk'),'circle',{r:down?10:7,fill:down?'#e0661b':T[D[k].t].c,stroke:'#fff','stroke-width':2});
+ let stop=9;if(!ok){const gwOnly=!S.net&&v=='gw'&&D[k].d<=T[D[k].t].max;stop=down?(gwOnly?1.3:2.5):(gwOnly?1.3:.55)}
+ run.push({c,seq,s:performance.now(),stop})}
+function anim(now){for(let i=run.length;i--;){const r=run[i],p=(now-r.s)/520,j=p|0;
+ if(p>=r.stop+.5||p>=3){r.c.remove();run.splice(i,1);continue}
+ const q=Math.min(p,r.stop),n=Math.min(2,q|0),[path,rev]=r.seq[n],L=path.getTotalLength(),f=q-n,pt=path.getPointAtLength(L*(rev?1-f:f));
+ r.c.setAttribute('cx',pt.x);r.c.setAttribute('cy',pt.y);if(p>r.stop){r.c.setAttribute('fill','#d0221a');r.c.setAttribute('r',12)}}}
+
+const LX=v=>Math.log(v)/Math.log(20000)*100;
+function draw(){const r=real(),s=Math.max(0,Math.sin((h()-6)/12*Math.PI)),dk=1-Math.min(1,s*3.5);
+ $('clock').textContent=hhmm(S.t);
+ $('s0').setAttribute('stop-color',S.sky=='rain'?'#8b9cab':S.sky=='cloud'?'#b4c5d3':'#9fd0f2');$('s1').setAttribute('stop-color',S.sky=='sun'?'#f4faff':'#dde5ea');
+ const a=(h()-6)/12;$('sun').setAttribute('cx',60+a*1080);$('sun').setAttribute('cy',250-Math.sin(a*Math.PI)*190);$('sun').setAttribute('opacity',a>0&&a<1?(S.sky=='sun'?1:.35):0);
+ $('night').setAttribute('opacity',dk*.5);$('rain').setAttribute('opacity',S.sky=='rain'?.8:0);
+ $('pond').setAttribute('rx',40+66*Math.sqrt(S.level/100));$('pond').setAttribute('ry',14+32*Math.sqrt(S.level/100));
+ $('flow').setAttribute('opacity',S.on);$('led').setAttribute('fill',S.on?'#3cb043':'#9aa39a');$('ledt').textContent=S.on?'ON':'OFF';
+ $('sat').setAttribute('opacity',K.some(k=>D[k].t=='sat')?1:0);UP.sat.setAttribute('opacity',K.some(k=>D[k].t=='sat')?1:0);
+ $('tower').setAttribute('opacity',S.cell?1:.35);UP.cell.setAttribute('opacity',S.cell&&K.some(k=>T[D[k].t].via=='cell')?1:.12);
+ UP.gw.setAttribute('opacity',S.net?1:.9);UP.gw.setAttribute('stroke',S.net?'#1d6fa5':'#d0221a');UP.gw.setAttribute('stroke-dasharray',S.net?'none':'3 12');
+ const good=K.filter(k=>link(k)[0]!='lost').length;$('q').textContent=`รับข้อมูล ${good} จาก ${K.length} จุด`;
+ K.forEach(k=>{const d=D[k],t=T[d.t],l=link(k)[0],[x,y]=A[k],[X,Y]=E[t.via],p=P[k];
+  p.setAttribute('d',`M${x} ${y}Q${(x+X)/2} ${Math.min(y,Y)-(t.via=='sat'?0:Math.abs(x-X)*.06+8)} ${X} ${Y}`);p.setAttribute('stroke',l=='lost'?'#d0221a':t.c);p.setAttribute('stroke-dasharray',l=='ok'?'12 7':l=='weak'?'6 12':'2 14');p.setAttribute('opacity',S.sel==k?1:.6);p.setAttribute('stroke-width',S.sel==k?6:3.5);
+  const g=$('nodes').querySelector(`[data-k=${k}]`);g.classList.toggle('sel',S.sel==k);g.querySelector('.a').textContent=d.n;const b=g.querySelector('.b');b.textContent=l=='lost'?`${t.n} ขาด`:`${t.n} · ${t.via=='gw'?fd(d.d):'ตรง'}`;b.setAttribute('fill',l=='lost'?'#b3261e':l=='weak'?'#7a5200':'#23752f');b.setAttribute('font-weight',l=='ok'?400:700);
+  g.setAttribute('aria-label',`${d.n} ${t.n} ${fd(d.d)} ${l=='lost'?'ขาดการเชื่อมต่อ':l=='weak'?'สัญญาณอ่อน':'ปกติ'}`)});
+ // มือถือ: ใช้เฉพาะค่าที่มาถึงแล้ว
+ const tile=(k,i,n)=>{const o=S.t-tw[k].t,m=D[k].m[i];return`<div class="tile">${n}<b>${fmt(m,tw[k].v[m[0]])}</b><small class="${o>30?'lost':''}">${o>1e6?'ไม่มีข้อมูล':o>30?`เก่า ${o>=60?(o/60|0)+' ชม.':(o|0)+' นาที'}`:'ล่าสุด'}</small></div>`};
+ $('tiles').innerHTML=tile('soilA',0,'ความชื้นดิน')+tile('wx',0,'อากาศ')+tile('pond',0,'น้ำในบ่อ')+tile('gh',0,'โรงเรือน');
+ const on=!!tw.pump.v.on;$('pump').setAttribute('aria-pressed',on);$('pst').textContent=on?'ON':'OFF';
+ const off=link('pump')[0]=='lost';$('msg').innerHTML=(note||(S.auto?'ระบบเฝ้าดูความชื้นดินให้อยู่':'ควบคุมด้วยมือ'))+(off?'<br><b class="lost">ติดต่อปั๊มไม่ได้ สถานะบนจออาจไม่ตรงกับของจริง</b>':'');
+ // รายละเอียด
+ const k=S.sel,d=D[k],l=link(k);$('dn').textContent=`${d.i}. ${d.n}`;$('dw').textContent=d.w;$('vd').className='verdict '+l[0];$('vd').textContent={ok:'ใช้ได้ ',weak:'ไม่แน่นอน ',lost:'ข้อมูลไม่ถึง '}[l[0]]+'· '+l[1];$('dv').textContent=T[d.t].via=='gw'?fd(d.d):fd(d.d)+' (ไม่มีผลกับแบบส่งตรง)';
+ $('vals').innerHTML=d.m.map(m=>{const x=fmt(m,r[m[0]]),y=fmt(m,tw[k].v[m[0]]);return`<tr><td>${m[1]}</td><td>${x}</td><td class="${S.t-tw[k].t>30?'lost':''}">${y}</td></tr>`}).join('')+`<tr><td>ข้อมูลล่าสุด</td><td>${hhmm(S.t)}</td><td>${tw[k].t<-1e6?'–':hhmm(tw[k].t)}</td></tr>`;
+ $('log').innerHTML=log.map(x=>`<li>${x}</li>`).join('');chart()}
+function chart(){const k=S.sel,m=D[k].m[0],H=hist[k],e=$('chart'),W=e.clientWidth||500,L=42,B=152;$('ct').textContent=`${m[1]}${m[2]?' ('+m[2]+')':''} ย้อนหลัง 24 ชั่วโมง`;
+ const v=H.filter(x=>x[1]!=null).map(x=>x[1]);let a=Math.min(...v),b=Math.max(...v);if(!v.length){a=0;b=1}if(k=='soilA'){a=Math.min(a,S.th);b=Math.max(b,S.th+20)}if(k=='pump'){a=0;b=1}if(b-a<4&&k!='pump'){a-=2;b+=2}a=Math.max(0,a);
+ const X=t=>L+(t-S.t+1440)/1440*(W-L-8),Y=q=>B-(q-a)/(b-a||1)*(B-14);let p='',pen=0;H.forEach(([t,q])=>{if(t<S.t-1440)return;if(q==null){pen=0;return}p+=`${pen?'L':'M'}${X(t).toFixed(1)} ${Y(q).toFixed(1)}`;pen=1});
+ const tx=(x,y,s,o='')=>`<text x="${x}" y="${y}" font-size="14" fill="var(--mut)" ${o}>${s}</text>`,nm=q=>k=='pump'?(q?'ON':'OFF'):q.toFixed(0);
+ e.setAttribute('viewBox',`0 0 ${W} 180`);e.innerHTML=[a,b].map(q=>`<path d="M${L} ${Y(q)}H${W-8}" stroke="var(--line)"/>`+tx(0,Y(q)+5,nm(q))).join('')+(k=='soilA'?`<path d="M${L} ${Y(S.th)}H${W-8}" stroke="var(--orange)" stroke-dasharray="6 5" stroke-width="2"/>`+`<text x="${W-10}" y="${Y(S.th)-6}" font-size="14" text-anchor="end" fill="var(--orange)">เริ่มรดน้ำ ${S.th}%</text>`:'')+`<path d="${p}" fill="none" stroke="var(--green)" stroke-width="3" stroke-linejoin="round"/>`+tx(L,174,hhmm(S.t))+tx(W-8,174,'ตอนนี้','text-anchor="end"');e.setAttribute('aria-label',$('ct').textContent)}
+function ranges(){const rows=Object.entries(T).map(([k,t])=>{const use=K.filter(x=>D[x].t==k),last={};
+ const dots=t.via!='gw'?'':use.map(x=>{let p=Math.min(98,LX(D[x].d));const q=Math.round(p/3);last[q]=(last[q]||0)+1;p+=(last[q]-1)*3.2;return`<u style="left:${p}%" title="${D[x].n} ${fd(D[x].d)}">${D[x].i}</u>`}).join('');
+ return`<div class="rg"><div><b>${t.n}</b><small>${t.b}</small></div><div class="trk">${t.via=='gw'?`<i style="width:${LX(t.max)}%;background:${t.c};opacity:.35"></i><i style="width:${LX(t.good)}%;background:${t.c}"></i>${dots}`:`<i style="width:100%;height:26px;top:4px;background:${t.c}"></i><span>${t.via=='sat'?'ทุกที่ที่เห็นท้องฟ้า':'ทุกที่ที่มีเสาสัญญาณ'}${use.length?' · ใช้อยู่: '+use.map(x=>D[x].i).join(', '):''}</span>`}</div><small>${t.via=='gw'?`${fd(t.good)} ถึง ${fd(t.max)} · `:''}${t.u}</small></div>`});
+ $('ranges').innerHTML=`<div class="rg"><div><b>RFID (ที่แท็ก)</b><small>134.2 kHz · 13.56 MHz · UHF 920–925 MHz</small></div><div class="trk"><i style="width:${LX(10)}%;background:#5a6472;opacity:.35"></i><i style="width:3%;background:#5a6472"></i></div><small>LF ไม่เกินราว 1 ม. · UHF หลายเมตร · ใช้ระบุตัวสัตว์ ไม่ใช่ส่งค่าเซนเซอร์</small></div>`+rows.join('')}
+const inv=v=>5*Math.pow(4000,v/100),pos=d=>Math.log(d/5)/Math.log(4000)*100;
+function pick(k){S.sel=k;$('tech').value=D[k].t;$('dist').value=pos(D[k].d);draw()}
+function changed(){ranges();draw();send(S.sel);draw()}
+const seg=(id,o,key)=>{$(id).innerHTML=o.map(([v,n])=>`<button data-v="${v}">${n}</button>`).join('');const up=()=>[...$(id).children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.v==S[key]));$(id).onclick=e=>{const v=e.target.dataset.v;if(v==null)return;S[key]=key=='speed'?+v:v;up();draw()};up()};
+
+function boot(z){
+ // เติมประวัติ 24 ชั่วโมงก่อนเปิดหน้า
+ if(z&&z.S){for(const k in z.c||{})if(D[k]&&T[z.c[k][0]]){D[k].t=z.c[k][0];D[k].d=z.c[k][1]}}
+ S.t=560;for(let i=0;i<288;i++)step(5);K.forEach(k=>send(k,true));
+ if(z&&z.S)Object.assign(S,z.S);S.t=2000+(S.t%1440+1440-560)%1440;
+ if(z&&z.S)K.forEach(k=>{hist[k].forEach(x=>x[0]+=S.t-2000);if(link(k)[0]!='lost')send(k,true);else tw[k].t=S.t-61});
+ $('tech').innerHTML=Object.entries(T).map(([k,t])=>`<option value="${k}">${t.n}</option>`).join('');$('preset').innerHTML=Object.entries(PRE).map(([k,p])=>`<option value="${k}">${p[0]}</option>`).join('')+'<option value="own" hidden>ปรับเอง</option>';
+ $('kit').innerHTML=KIT.map(r=>`<tr>${r.map((c,i)=>`<td data-l="${['จุดติดตั้ง','วัดหรือทำ','อุปกรณ์','ต่อกับ ESP32','ไร้สาย'][i]}"><span>${i?c:`<b>${c}</b>`}</span></td>`).join('')}</tr>`).join('');
+ seg('speed',[[0,'หยุด'],[1,'ปกติ'],[4,'เร็ว 4 เท่า']],'speed');seg('sky',[['sun','แดด'],['cloud','เมฆ'],['rain','ฝน']],'sky');
+ for(const c of['net','cell','auto']){$(c).checked=S[c];$(c).onchange=e=>{S[c]=e.target.checked;note='';draw()}}
+ $('th').value=S.th;$('thv').textContent=S.th+'%';$('th').oninput=e=>{S.th=+e.target.value;$('thv').textContent=S.th+'%';draw()};
+ $('pump').onclick=()=>{S.auto=false;$('auto').checked=false;command(tw.pump.v.on?0:1,'สั่งด้วยมือ ปิดโหมดอัตโนมัติแล้ว');draw()};
+ $('tech').onchange=e=>{D[S.sel].t=e.target.value;$('preset').value='own';changed()};
+ $('dist').oninput=e=>{const v=inv(+e.target.value);D[S.sel].d=v<100?Math.round(v):v<1000?Math.round(v/10)*10:Math.round(v/100)*100;$('preset').value='own';ranges();draw()};
+ $('preset').onchange=e=>{const p=PRE[e.target.value];K.forEach(k=>{D[k].t=p[1]||D[k].t0;D[k].d=D[k].d0});ranges();pick(S.sel)};
+ $('nodes').onclick=e=>{const g=e.target.closest('.node');if(g)pick(g.dataset.k)};$('nodes').onkeydown=e=>{if(e.key=='Enter'||e.key==' '){e.preventDefault();pick(e.target.closest('.node').dataset.k)}};
+ ready=true;ranges();pick(S.sel);if(z&&z.S)$('preset').value='own';
+ const ro=new ResizeObserver(()=>chart());ro.observe($('chart'));
+ let last=performance.now(),acc=0,fl=0;const loop=now=>{const dt=Math.min(.2,(now-last)/1000);last=now;anim(now);if(S.speed){acc+=dt*5*S.speed;if(S.on&&!calm){fl-=dt*30;$('flow').setAttribute('stroke-dashoffset',fl);$('imp').setAttribute('transform',`rotate(${-fl*6%360} 262 640)`)}if(acc>=1){const n=acc|0;acc-=n;for(let i=0;i<n;i++)step(1);draw()}}requestAnimationFrame(loop)};requestAnimationFrame(loop);
+ window.claude?.hot?.snapshot?.(()=>({S:{...S},c:Object.fromEntries(K.map(k=>[k,[D[k].t,D[k].d]]))}));
+ window.__twin={S,D,tw,link,step,draw,K}}
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
+}
+</script></body></html>

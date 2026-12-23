@@ -9,6 +9,8 @@
 
 > **มือใหม่ เริ่มตรงนี้:** เปิด https://utcc-makerspace.github.io/iot-system/ (หรือ https://rocketman2009.github.io/iot-system/) แล้วทำตามแท็บ **★ เริ่มต้นใช้งาน**
 > 6 ขั้น: เตรียมของ → สมัคร MQTT (HiveMQ หรือ EMQX — ใช้ Gmail ได้) → ต่อสาย → ลงโปรแกรมบอร์ด → ตั้งค่า Wi-Fi → ทดลองเปิด-ปิด
+>
+> **ฟาร์มจำลอง (digital twin):** https://utcc-makerspace.github.io/iot-system/farm-twin.html — ลองเปลี่ยนเทคโนโลยีไร้สายและระยะของเซนเซอร์ (ข้อมูลจำลอง ไม่ได้ต่อบอร์ดจริง)
 
 เว็บแอปควบคุมอุปกรณ์ไฟฟ้าผ่าน **MQTT** + ตั้งค่าและ **แฟลช ESP32 ผ่านเบราว์เซอร์** (Web Serial / esptool-js)
 บอร์ดเป้าหมาย: ESP32-DevKitC (ESP32-WROOM-32D)
