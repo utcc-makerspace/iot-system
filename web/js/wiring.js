@@ -3,6 +3,7 @@
 import { el } from './util.js';
 import { J2, J3, ALIAS } from './pin-picker.js';
 import { boardArt } from './board-art.js';
+import { LORA_WIRES } from './lora.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 function s(tag, attrs = {}, ...children) {
@@ -57,6 +58,13 @@ const SENSOR_DEFS = [
   { pin: 'SDA', row: 'J3', idx: 5, color: SDA_COLOR, title: 'GPIO21 → SDA ของ SHT31 (I²C data)' },
 ];
 
+/** LoRa module wires with their header position; GND is the one on J2, the other two are taken. */
+export const loraWires = () => LORA_WIRES.map(w => {
+  const t = J2.indexOf(w.from);
+  return { ...w, row: t >= 0 ? 'J2' : 'J3', idx: t >= 0 ? t : J3.indexOf(w.from),
+    title: `${typeof w.from === 'number' ? `GPIO${w.from}` : w.from} → ${w.pin} ของโมดูล LoRa — ${w.note}` };
+});
+
 // ---- 2D / 3D switch ----
 const VIEW_KEY = 'hub.wiringView';
 const live3d = new WeakMap();          // container -> { dispose } of the 3D scene shown there
@@ -76,6 +84,7 @@ const setView = v => { try { localStorage.setItem(VIEW_KEY, v); } catch {} };
  * (three.js, loaded on first use) or the flat 2D diagram, with a switch between them.
  * opts.names: { [ch]: "ชื่อโหลด" } optional labels for loads.
  * opts.sensor: also draw the SHT31 module (I2C: SDA GPIO21, SCL GPIO22).
+ * opts.lora: also draw the SX1276 / RFM95 module (SPI).
  */
 export function renderWiring(container, pins, opts = {}) {
   live3d.get(container)?.dispose();
@@ -115,6 +124,8 @@ export function renderWiring(container, pins, opts = {}) {
 function render2D(container, pins, opts = {}) {
   const n = pins.length;
   const sensor = !!opts.sensor;
+  const radioWires = opts.lora ? loraWires() : [];
+  const radioTop = radioWires.filter(w => w.row === 'J2').sort((a, b) => b.idx - a.idx);        // USB end first
 
   // ---- relay wires: header pin -> module pin ----
   const relayWires = [
@@ -135,7 +146,7 @@ function render2D(container, pins, opts = {}) {
   const SENSOR_H = sensor ? 112 : 0;
   // above the board: sensor crossing lanes (one per sensor wire) then the top-row relay lanes
   const overTop = 18 + SENSOR_H + (sensor ? sensorWires.length * LANE + 14 : 0);
-  const BOARD_Y = overTop + topRelay.length * LANE + 26;
+  const BOARD_Y = overTop + (topRelay.length + radioTop.length) * LANE + 26;
   const TOP_Y = BOARD_Y + 14, BOT_Y = BOARD_Y + BOARD_H - 14;
 
   // top-row relay wires: pin nearest the antenna gets the lane nearest the board (no crossings)
@@ -144,7 +155,20 @@ function render2D(container, pins, opts = {}) {
   const botSensor = botAll.filter(w => w.pin).sort((a, b) => a.idx - b.idx);
   const botRelay = botAll.filter(w => !w.pin).sort((a, b) => a.idx - b.idx);
   [...botSensor, ...botRelay].forEach((w, j) => { w.hy = BOARD_Y + BOARD_H + 14 + j * LANE; });
-  const belowLanes = BOARD_Y + BOARD_H + 14 + botAll.length * LANE;
+  let belowLanes = BOARD_Y + BOARD_H + 14 + botAll.length * LANE;
+
+  // LoRa module below the board. Top-row wires run left above the relay lanes and round the USB end,
+  // nested so they never cross; bottom-row wires drop straight down.
+  const R_X = 92, R_W = 400, R_H = 108;
+  radioWires.forEach((w, k) => { w.px = 120 + k * 46; });
+  radioTop.forEach((w, j) => {
+    w.hy = BOARD_Y - 14 - (topRelay.length + j) * LANE;
+    w.vx = PCB_X - 32 - j * LANE;
+    w.ly = belowLanes + 8 + (j + 1) * LANE;
+  });
+  radioWires.filter(w => w.row === 'J3').forEach(w => { w.ly = belowLanes + 8; });
+  const R_TOP = belowLanes + 8 + (radioTop.length + 1) * LANE + 12;
+  if (radioWires.length) belowLanes = R_TOP + R_H + 10;
 
   // sensor: VIN (leftmost pin) on the lowest crossing lane and the leftmost riser, so the four never cross
   const S_X = pinX(9), S_W = 190, S_TOP = 18, S_PIN_Y = S_TOP + SENSOR_H - 22;
@@ -170,10 +194,10 @@ function render2D(container, pins, opts = {}) {
   const H = Math.max(belowLanes, MOD_BOTTOM) + 60;
 
   const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'wiring', role: 'img',
-    'aria-label': `วงจรต่อ ESP32 กับโมดูลรีเลย์ ${n} ช่อง${sensor ? ' และเซ็นเซอร์ SHT31' : ''}` });
+    'aria-label': `วงจรต่อ ESP32 กับโมดูลรีเลย์ ${n} ช่อง${sensor ? ' และเซ็นเซอร์ SHT31' : ''}${opts.lora ? ' และโมดูล LoRa' : ''}` });
 
   // ---- ESP32-DevKitC (top view) ----
-  const used = new Map([...relayWires, ...sensorWires].map(w => [`${w.row}${w.idx}`, w]));
+  const used = new Map([...relayWires, ...radioWires, ...sensorWires].map(w => [`${w.row}${w.idx}`, w]));
   const art = boardArt({ x: PCB_X, y: BOARD_Y, w: PCB_R - PCB_X, h: BOARD_H, pinX, topY: TOP_Y, botY: BOT_Y });
   const board = s('g', { class: 'w-board' });
   board.append(art.defs, art.art,
@@ -268,6 +292,26 @@ function render2D(container, pins, opts = {}) {
     svg.append(g);
   }
 
+  // ---- LoRa module ----
+  if (radioWires.length) {
+    const g = s('g', { class: 'w-lora' });
+    const antX = R_X + R_W + 34;
+    g.append(
+      s('path', { class: 'ant-lead', d: `M${R_X + R_W} ${R_TOP + 66}H${antX}` }),
+      s('rect', { class: 'ant', x: antX - 5, y: R_TOP - 2, width: 10, height: 74, rx: 5 }),
+      s('text', { class: 'load-label', x: antX + 12, y: R_TOP + 28 }, 'เสาอากาศ'),
+      s('text', { class: 'load-label', x: antX + 12, y: R_TOP + 44 }, 'ต่อก่อนจ่ายไฟ'),
+      s('rect', { class: 'lpcb', x: R_X, y: R_TOP, width: R_W, height: R_H, rx: 10 }),
+      s('rect', { class: 'lcan', x: R_X + 120, y: R_TOP + 42, width: 160, height: 54, rx: 4 }),
+      s('text', { class: 'lcan-text', x: R_X + 200, y: R_TOP + 66, 'text-anchor': 'middle' }, 'SX1276 / RFM95'),
+      s('text', { class: 'lcan-sub', x: R_X + 200, y: R_TOP + 83, 'text-anchor': 'middle' }, 'LoRa 868/915 MHz · 3.3V'),
+    );
+    for (const w of radioWires) g.append(
+      s('circle', { class: 'rpin', cx: w.px, cy: R_TOP + 14, r: 5 }),
+      s('text', { class: 'rpin-label', x: w.px, y: R_TOP + 33, 'text-anchor': 'middle' }, w.pin));
+    svg.append(g);
+  }
+
   // ---- low-voltage wires (drawn last so they sit on top) ----
   const layer = s('g', { class: 'w-wires' });
   const draw = (w, pts, end) => {
@@ -290,12 +334,23 @@ function render2D(container, pins, opts = {}) {
       : [[x, BOT_Y + 7], [x, w.hy], [w.rx, w.hy], [w.rx, w.oy], [w.px, w.oy], [w.px, S_PIN_Y]];
     draw(w, pts, [w.px, S_PIN_Y]);
   }
+  for (const w of radioWires) {
+    const x = pinX(w.idx), end = [w.px, R_TOP + 14];
+    if (w.pin === 'GND') w.color = BLACK;
+    draw({ ...w, cls: w.pin === 'GND' ? 'gnd' : '' }, w.row === 'J2'
+      ? [[x, TOP_Y - 7], [x, w.hy], [w.vx, w.hy], [w.vx, w.ly], [w.px, w.ly], end]
+      : [[x, BOT_Y + 7], [x, w.ly], [w.px, w.ly], end], end);
+    // the board has one 3V3 pin: with the sensor it is split between the two modules
+    if (w.pin === '3V3' && sensor) layer.append(
+      s('circle', { class: 'split', cx: x, cy: w.hy, r: 5.5, style: `fill:${w.color}` }, s('title', {}, '3V3 จุดต่อร่วม — แยกไฟผ่านเบรดบอร์ด')),
+      s('text', { class: 'load-label', x: x + 10, y: w.hy - 6 }, '3V3 จุดต่อร่วม'));
+  }
   svg.append(layer);
   container.replaceChildren(svg);
 }
 
 /** Connection table rows matching the diagram. */
-export function wiringTable(pins, sensor = false) {
+export function wiringTable(pins, sensor = false, lora = false) {
   const row = (color, from, to, note) => el('tr', {},
     el('td', {}, el('span', { class: 'swatch', style: `background:${color}` })),
     el('td', { class: 'mono' }, from), el('td', {}, '→'), el('td', { class: 'mono' }, to), el('td', { class: 'muted' }, note));
@@ -312,5 +367,8 @@ export function wiringTable(pins, sensor = false) {
         row(SCL_COLOR, 'GPIO22 (J3 ขาที่ 3 แถวล่าง)', 'SHT31 SCL', 'I²C clock'),
         row(SDA_COLOR, 'GPIO21 (J3 ขาที่ 6 แถวล่าง)', 'SHT31 SDA', 'I²C data'),
       ] : []),
+      ...(lora ? loraWires().map(w => row(w.color,
+        `${typeof w.from === 'number' ? `GPIO${w.from}` : w.from} (${w.row} ขาที่ ${w.idx + 1} ${w.row === 'J2' ? 'แถวบน' : 'แถวล่าง'})`,
+        `LoRa ${w.pin}`, w.note + (w.pin === '3V3' && sensor ? ' · ใช้ร่วมกับ SHT31 ผ่านจุดต่อร่วม' : ''))) : []),
     ));
 }

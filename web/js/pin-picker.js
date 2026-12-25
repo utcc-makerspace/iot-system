@@ -62,6 +62,7 @@ function s(tag, attrs = {}, ...children) {
  */
 export function createPinPicker(container, opts = {}) {
   let pins = [...DEFAULT_PINS];
+  let allowed = SAFE_PINS;                        // fewer on LoRa boards: the radio uses some of them
   // Drawn like the real board seen from the top: USB + EN/BOOT on the left, antenna on the right,
   // J2 along the top edge and J3 along the bottom, pin 1 of each header at the antenna end.
   const W = 820, H = 400, PITCH = 32, X0 = 104;
@@ -107,6 +108,7 @@ export function createPinPicker(container, opts = {}) {
       g.setAttribute('role', 'button');
       g.setAttribute('aria-label', tip);
       const toggle = () => {
+        if (!allowed.includes(p)) return;
         pins = pins.includes(p) ? pins.filter(x => x !== p) : pins.length < SAFE_PINS.length ? [...pins, p] : pins;
         paint();
         opts.onChange?.(pins);
@@ -124,6 +126,7 @@ export function createPinPicker(container, opts = {}) {
     for (const [gpio, { g, badgeText }] of pinEls) {
       const idx = pins.indexOf(gpio);
       g.classList.toggle('selected', idx >= 0);
+      g.classList.toggle('taken', !allowed.includes(gpio));
       badgeText.textContent = idx >= 0 ? `CH${idx + 1}` : '';
     }
   }
@@ -138,7 +141,13 @@ export function createPinPicker(container, opts = {}) {
   return {
     getPins: () => [...pins],
     setPins(list) {
-      pins = (list || []).filter(p => SAFE_PINS.includes(p));
+      pins = (list || []).filter(p => allowed.includes(p));
+      paint();
+    },
+    /** GPIOs that may be chosen (default: all safe pins). */
+    setAllowed(list) {
+      allowed = list?.length ? list : SAFE_PINS;
+      pins = pins.filter(p => allowed.includes(p));
       paint();
     },
   };

@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8">
+<title>ท่อดูน้ำอัจฉริยะ — นาเปียกสลับแห้ง (รุ่นทดลอง)</title>
+<meta name="description" content="รุ่นทดลองโหนดท่อดูน้ำ ESP32 + LoRa + อัลตราโซนิก สำหรับการปลูกข้าวแบบเปียกสลับแห้ง ลองเลื่อนระดับน้ำ คำนวณแบตเตอรี่ และดูผังต่อสาย">
+<link rel="icon" type="image/svg+xml" href="img/logo-icon.svg">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&family=Kanit:wght@500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10170f);--ink:light-dark(#1b2419,#eaf1e6);--mut:light-dark(#55614f,#a5b39d);--line:light-dark(#d5dfcf,#2f3b2b);--soft:light-dark(#eef5e9,#1a2418);--green:light-dark(#23752f,#74cf7d);--orange:light-dark(#b84a0a,#ff9a57);--red:light-dark(#b3261e,#ff8d84);--amber:light-dark(#855900,#f2bd4b);--water:light-dark(#1769b0,#74b8f2);--field:#24512b}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Sarabun,"TH Sarabun New",Tahoma,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Kanit,Sarabun,Tahoma,sans-serif;font-weight:600;line-height:1.2;margin:0}
+h1{font-size:clamp(30px,4vw,42px)}h2{font-size:26px;margin-bottom:6px}h3{font-size:19px}
+p{margin:6px 0;max-width:72ch}small{font-size:14px;color:var(--mut)}a{color:var(--green)}
+.band{padding:22px max(16px,calc((100vw - 1180px)/2))}
+.band+.band{border-top:1px solid var(--line)}
+header{background:var(--field);color:#fff}header p{color:#d8ead3}
+.draft{display:inline-block;background:#ffe2a8;color:#5a3b00;border-radius:6px;padding:2px 10px;font-weight:600;margin-top:8px}
+button,select,input[type=number]{font:inherit;color:inherit;min-height:44px;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:0 14px}
+button{cursor:pointer}button[aria-pressed=true]{background:var(--field);color:#fff}
+:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+label.f{display:grid;gap:4px;font-weight:600}label.f select,label.f input{width:100%;font-weight:400}
+label.ck{display:flex;gap:8px;align-items:center;min-height:40px;cursor:pointer}input[type=checkbox]{width:20px;height:20px;accent-color:#24762f;flex:none}
+input[type=range]{width:100%;height:44px;accent-color:#24762f;padding:0}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:22px;align-items:start}
+.scene{border-radius:12px;overflow:hidden;background:#cfe6f2}.scene svg{display:block;width:100%;font-family:Sarabun,Tahoma,sans-serif}
+.card{background:var(--soft);border-radius:12px;padding:14px;display:grid;gap:10px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tile{background:var(--bg);border-radius:10px;padding:8px 10px}.tile b{display:block;font:600 24px/1.25 Kanit,Tahoma;font-variant-numeric:tabular-nums}
+.pump{display:flex;justify-content:space-between;align-items:center;border-radius:10px;padding:12px 14px;font:600 20px Kanit,Tahoma;background:var(--bg)}
+.pump.on{background:#24762f;color:#fff}
+.row{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end;margin-block:12px}
+.say{padding:10px 12px;border-radius:8px;background:var(--bg);font-weight:600;min-height:3.2em}
+.ok{color:var(--green)}.weak{color:var(--amber)}.lost{color:var(--red)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:start}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:start;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:14px;color:var(--mut)}
+.sw{display:inline-block;width:22px;height:6px;border-radius:3px;vertical-align:middle;margin-right:8px}
+#chart{display:block;width:100%;height:190px}
+.chain{display:flex;flex-wrap:wrap;align-items:stretch;gap:8px;margin-block:12px}
+.chain>div{flex:1 1 150px;background:var(--soft);border-radius:10px;padding:10px 12px}.chain b{display:block;font-family:Kanit}
+.chain>span{align-self:center;color:var(--mut)}.chain .rep{outline:2px dashed var(--orange)}
+.big{font:600 34px/1.2 Kanit,Tahoma}
+ul{padding-left:20px;margin:6px 0}li{margin:3px 0}
+@media(max-width:900px){.main,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.chain>span{display:none}.chain>div{flex-basis:100%}table{font-size:14.5px}}
+</style></head><body>
+<header class="band"><a href="./" style="display:inline-flex;align-items:center;min-height:44px;color:#fff">← กลับหน้า PlugPilot</a>
+<h1>ท่อดูน้ำอัจฉริยะ</h1>
+<p>วัดระดับน้ำในนาแบบเปียกสลับแห้งด้วย ESP32 + LoRa + อัลตราโซนิก แล้วสั่งปั๊มที่เกตเวย์</p>
+<span class="draft">รุ่นทดลอง — ค่าในหน้านี้เป็นการจำลอง เฟิร์มแวร์ยังไม่ได้ลองกับอุปกรณ์จริง</span></header>
+
+<section class="band">
+<h2>1. ลองดูการทำงาน</h2>
+<p>เลื่อนระดับน้ำเอง หรือกดเล่นเพื่อดูรอบเปียก-แห้ง</p>
+<div class="main">
+ <div>
+  <div class="scene"><svg id="svg" viewBox="0 0 860 510" role="img" aria-label="ภาพตัดขวางท่อดูน้ำในนา"></svg></div>
+  <label class="f" style="margin-top:12px">ระดับน้ำจริงในท่อ (ซม. เทียบผิวดิน)<input type="range" id="lv" min="-25" max="18" step="0.5" value="3"></label>
+  <div class="row">
+   <button id="play" aria-pressed="false">▶ เล่นอัตโนมัติ</button>
+   <label class="f">ระยะข้าว<select id="stage"><option value="awd">เปียกสลับแห้ง</option><option value="flower">ออกดอก (ขังน้ำ)</option><option value="harvest">ก่อนเก็บเกี่ยว (หยุดเติมน้ำ)</option></select></label>
+   <label class="f">ส่งข้อมูลทุก<select id="every"><option value="0.5">30 นาที</option><option value="1">1 ชั่วโมง</option><option value="2">2 ชั่วโมง</option></select></label>
+  </div>
+  <div class="row"><label class="ck"><input type="checkbox" id="lost">โหนดเงียบ (แบตหมด / สัญญาณหลุด)</label>
+  <label class="ck"><input type="checkbox" id="leak">ปั๊มเปิดแต่น้ำไม่ขึ้น</label></div>
+ </div>
+ <aside class="card" aria-label="ตัวอย่างการ์ดบนแดชบอร์ด">
+  <div><h3>แปลง 1 · ท่อดูน้ำ</h3><small id="seen"></small></div>
+  <div class="g2"><div class="tile"><small>ระดับน้ำ</small><b id="vL"></b></div><div class="tile"><small>เซ็นเซอร์วัดได้</small><b id="vD"></b></div></div>
+  <div class="pump" id="pump"><span>ปั๊มที่เกตเวย์</span><span id="pTxt"></span></div>
+  <div class="say" id="say" aria-live="polite"></div>
+  <button id="reset" hidden>ตรวจแล้ว — ปลดล็อกปั๊ม</button>
+ </aside>
+</div>
+<h3 style="margin-top:18px">ระดับน้ำย้อนหลัง</h3>
+<canvas id="chart" role="img" aria-label="กราฟระดับน้ำตามเวลา"></canvas>
+<small>อัตราน้ำลดและน้ำขึ้นเป็นค่าสมมติ นาจริงขึ้นกับดินและอากาศ</small>
+</section>
+
+<section class="band"><div class="two">
+<div><h2>2. ขนาดท่อ</h2>
+<table><tbody>
+<tr><td>ท่อ PVC</td><td><b>3–4 นิ้ว ยาว 65 ซม.</b></td></tr>
+<tr><td>ฝังดิน</td><td><b>25 ซม.</b> เจาะรูรอบท่อเฉพาะช่วงนี้</td></tr>
+<tr><td>พ้นดิน</td><td><b>40 ซม.</b> ไม่เจาะรู มีฝาปิดกันแมลง</td></tr>
+<tr><td>สูตร</td><td><b>ระดับน้ำ = 40 − ระยะที่วัดได้</b></td></tr>
+</tbody></table>
+<p>เซ็นเซอร์ต้องห่างน้ำ<b>อย่างน้อย 30 ซม.</b> งานวิจัยพบว่าใกล้กว่า 25–30 ซม. ค่าจะเพี้ยน จึงวัดได้แม่นเมื่อน้ำท่วมไม่เกิน 10 ซม.</p></div>
+<div><h2>3. กฎเปิด-ปิดปั๊ม</h2>
+<table><thead><tr><th>ระยะข้าว</th><th>เปิดปั๊ม</th><th>ปิดปั๊ม</th></tr></thead><tbody>
+<tr><td>เปียกสลับแห้ง</td><td>น้ำลดถึง −15 ซม.</td><td>น้ำท่วม +5 ซม.</td></tr>
+<tr><td>ออกดอก</td><td>ต่ำกว่า +2 ซม.</td><td>+5 ซม.</td></tr>
+<tr><td>ก่อนเก็บเกี่ยว</td><td colspan="2">ไม่เปิดเอง</td></tr></tbody></table>
+<p><b>ปิดปั๊มเองทันที</b> เมื่อไม่ได้รับข้อมูล 3 รอบ หรือเปิดนานเกินกำหนด (ในภาพจำลองตั้ง 18 ชม.) และรอคนตรวจก่อนเปิดใหม่</p>
+<p><small>ตัวเลขเริ่มต้นสำหรับทดลอง ควรปรับกับนักวิชาการในพื้นที่ ปั๊มจริงควรมีเบรกเกอร์และสวิตช์ตัดด้วยมือ</small></p></div>
+</div></section>
+
+<section class="band" id="wiring"><h2>4. ต่อสายโหนดท่อ</h2>
+<div class="two"><div class="scroll"><table><thead><tr><th>จาก</th><th>ไปที่ ESP32</th></tr></thead><tbody id="wires"></tbody></table></div>
+<div><h3>ลำดับไฟ</h3>
+<p>แบต 18650 → <b>TPL5110</b> (ตั้งเวลาปลุก) → วงจรแปลงไฟ 3.3V → ESP32, LoRa และเซ็นเซอร์</p>
+<p>เมื่อส่งข้อมูลเสร็จ ESP32 สั่ง DONE แล้ว TPL5110 ตัดไฟทั้งชุด จึงแทบไม่กินไฟระหว่างรอ</p>
+<ul><li>A02YYUW ไม่ใช่ I2C ใช้สายสัญญาณเส้นเดียว ปล่อยสาย RX ของเซ็นเซอร์ว่างไว้</li>
+<li>ต่อเสาอากาศ LoRa ก่อนจ่ายไฟทุกครั้ง</li>
+<li>ถอดไฟแบตออกก่อนเสียบ USB เพื่อแฟลช</li>
+<li>แบตต้องมีวงจรป้องกัน และใส่กล่องกันน้ำ IP65</li>
+<li>ต่อตัววัดแบตไว้<b>หลัง</b> TPL5110 ไม่เช่นนั้นไฟจะไหลเข้า ESP32 ตอนที่ถูกตัดไฟ</li>
+<li>โหนดนี้ไม่ต่อรีเลย์ เพราะช่วงตัดไฟรับคำสั่งไม่ได้</li></ul></div></div></section>
+
+<section class="band"><h2>5. คำนวณแบตเตอรี่</h2>
+<div class="two"><div>
+<div class="g2"><label class="f">การใช้ไฟ<select id="pm"><option value="cut">โหนด ตัดไฟด้วย TPL5110 (แนะนำ)</option><option value="sleep">โหนด DevKitC แบบหลับ</option><option value="on">เปิดตลอด (ตัวทวน)</option></select></label>
+<label class="f">ส่งข้อมูลทุก<select id="pi"><option value="15">15 นาที</option><option value="30" selected>30 นาที</option><option value="60">1 ชั่วโมง</option><option value="120">2 ชั่วโมง</option></select></label>
+<label class="f">ความจุแบต 3.7V (mAh)<input type="number" id="pc" min="500" max="100000" step="500" value="3000"></label>
+<label class="f">ฤดูปลูก (วัน)<input type="number" id="ps" min="1" max="365" value="120"></label></div>
+<small>คิดใช้ได้จริง 80% ของความจุ ตื่นครั้งละ 8 วินาทีที่ 80 mA เป็นค่าประเมิน ต้องวัดกับบอร์ดจริง</small></div>
+<div class="card"><small>แบตอยู่ได้ประมาณ</small><span class="big" id="pd"></span><span id="pu"></span><div class="say" id="pv"></div></div></div></section>
+
+<section class="band"><h2>6. ระยะส่ง และเมื่อไรต้องใช้ตัวทวน</h2>
+<label class="f"><span>ระยะจากท่อถึงเกตเวย์: <span id="kmT"></span></span><input type="range" id="km" min="100" max="4000" step="100" value="600"></label>
+<div class="chain" id="chain"></div><div class="say card" id="kmV"></div>
+<p><small>เกณฑ์คร่าวๆ อิงงานทดลองในนาที่ 915 MHz ซึ่งรับได้ 70–100% ในระยะไม่ถึง 1 กม. และ 5–7% ที่ 2.5 กม. ต้องวัดในแปลงจริงก่อนซื้อตัวทวน</small></p>
+<p><b>ชุดตัวทวน:</b> ESP32 + RFM95 เสาสูง 3–6 ม. ราวกลางทาง ใช้แบต LiFePO4 12V 7Ah และแผง 12V 20W เพราะต้องเปิดตลอด ตัวทวน LoRaWAN สำเร็จรูปใช้แทนไม่ได้</p></section>
+
+<section class="band"><div class="two"><div><h2>7. รายการอุปกรณ์ต่อ 1 ท่อ</h2><ul>
+<li>ESP32-DevKitC และโมดูล SX1276 / RFM95 รุ่น 868/915 MHz พร้อมเสา</li>
+<li>อัลตราโซนิกกันน้ำ A02YYUW</li><li>TPL5110 และวงจรแปลงไฟ 3.3V จ่ายได้อย่างน้อย 500 mA</li>
+<li>แบต 18650 แบบมีวงจรป้องกัน พร้อมรางและเครื่องชาร์จ</li><li>ท่อ PVC 65 ซม. ฝาปิด และกล่อง IP65</li>
+<li>ตัวต้านทาน 100 kΩ 2 ตัว (วัดแบต) และ 10 kΩ 1 ตัว (ขา DONE)</li>
+<li>แผงโซลาร์ 6V 1–2W พร้อมวงจรชาร์จ เป็นทางเลือก</li></ul></div>
+<div><h2>8. สถานะของงาน</h2><table><tbody>
+<tr><td class="ok">ทำแล้ว</td><td>เฟิร์มแวร์โหนดท่อ การ์ดระดับน้ำ และกฎปั๊มที่เกตเวย์ (ทดสอบตรรกะบนคอม ยังไม่ได้ลองกับอุปกรณ์จริง)</td></tr>
+<tr><td class="weak">ยังไม่ทำ</td><td>เฟิร์มแวร์ตัวทวนสัญญาณ</td></tr>
+<tr><td class="lost">ต้องทดสอบ</td><td>เทียบเซ็นเซอร์กับไม้บรรทัดในท่อ วัดกระแสไฟ และวัดระยะในแปลง</td></tr></tbody></table></div></div>
+<h3 style="margin-top:20px">อ้างอิง</h3>
+<ul><li>Mascherpa และคณะ (2026) SmartWT, Computers and Electronics in Agriculture 241, 111324 — <a href="https://doi.org/10.1016/j.compag.2025.111324">doi.org/10.1016/j.compag.2025.111324</a><br><small>งานนี้ใช้ JSN-SR20 + Arduino Nano + GPRS เรานำหลักการระยะ 30 ซม. และการตัดไฟด้วย TPL5110 มาใช้ แต่เปลี่ยนเป็น ESP32 + LoRa + A02YYUW ความแม่นยำของงานวิจัยจึงใช้แทนกันไม่ได้</small></li>
+<li>งานทดลองระยะ LoRa ในนา — <a href="https://journal.ittelkom-pwt.ac.id/index.php/jtece/article/download/2084/685/">J. Telecommun. Electron. Control Eng.</a></li></ul></section>
+
+<script>
+const $=i=>document.getElementById(i),H=40,DEEP=25,MIN=30,MAXRUN=18;
+const RULE={awd:[-15,5],flower:[2,5],harvest:null};
+let lv=3,t=0,rep=null,lastRep=0,pump=false,ran=0,latch='',hist=[],timer=0;
+const fmt=v=>(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(1);
+function measure(){                       // too close to the water: erratic, reads too far (as in the paper)
+  const d=H-lv; return d<MIN-.01?d+Math.abs(Math.sin(t*7.3+lv*3))*6:d;
+}
+function report(){ if($('lost').checked)return; const d=measure(); rep={d,l:H-d,near:H-lv<MIN}; lastRep=t; control(); }
+function control(){
+  const r=RULE[$('stage').value];
+  if(!r||latch){pump=false;return}
+  if(!rep)return;
+  if(rep.l<=r[0])pump=true; else if(rep.l>=r[1])pump=false;
+}
+function guard(){
+  if(pump&&t-lastRep>=3*+$('every').value){pump=false;latch='ไม่ได้รับข้อมูลจากท่อ 3 รอบ'}
+  if(pump&&ran>=MAXRUN){pump=false;latch='ปั๊มเปิดครบ '+MAXRUN+' ชม. แต่น้ำยังไม่ถึงระดับ'}
+  if(!pump)ran=0;
+}
+function step(){                          // one tick = 30 simulated minutes
+  t+=.5; if(pump)ran+=.5;
+  lv+=pump&&!$('leak').checked?.75:-.0625;
+  lv=Math.max(-DEEP,Math.min(18,lv));
+  if(t-lastRep>=+$('every').value-1e-9)report();
+  guard(); hist.push([t,lv,pump]); if(hist.length>960)hist.shift(); $('lv').value=lv; draw();
+}
+const X=430,G=330,K=5,TW=66;
+function scene(){
+  const wy=G-lv*K,top=G-H*K,bot=G+DEEP*K,near=H-lv<MIN; let s='';
+  s+=`<rect width="860" height="600" fill="#cfe6f2"/><rect y="${G}" width="860" height="270" fill="#8a6748"/>`;
+  const wet=Math.max(G,wy); s+=`<rect y="${wet}" width="860" height="${600-wet}" fill="#4c4a4b" opacity=".45"/>`;
+  if(lv<0)for(let i=0;i<14;i++){const x=20+i*62;s+=`<path d="M${x} ${G}l5 ${10+i%3*5}l-6 9" stroke="#5a3f28" stroke-width="2.5" fill="none"/>`}
+  for(let i=0;i<15;i++){const x=22+i*59; if(Math.abs(x-X)<75||(x>655&&x<800))continue; const h=100+i%4*14;
+    for(const a of[-28,-14,0,14,28])s+=`<path d="M${x} ${G}Q${x+a*.3} ${G-h*.6} ${x+a} ${G-h+Math.abs(a)}" stroke="${a%28?'#3f8f3d':'#2f7532'}" stroke-width="4" fill="none" stroke-linecap="round"/>`}
+  if(lv>0)s+=`<rect y="${wy}" width="860" height="${G-wy}" fill="#3b8fd0" opacity=".55"/><path d="M0 ${wy}H860" stroke="#1769b0" stroke-width="2"/>`;
+  s+=`<rect x="${X-TW/2}" y="${top}" width="${TW}" height="${bot-top}" fill="#f4f7f8" opacity=".94"/>`;
+  s+=`<rect x="${X-TW/2}" y="${wy}" width="${TW}" height="${Math.max(0,bot-wy)}" fill="#3b8fd0"/>`;
+  s+=`<path d="M${X-9} ${top+10}L${X-24} ${wy}H${X+24}L${X+9} ${top+10}Z" fill="${near?'#e05a3c':'#f2a43a'}" opacity=".38"/>`;
+  s+=`<path d="M${X-TW/2} ${top}V${bot}M${X+TW/2} ${top}V${bot}" stroke="#6f8089" stroke-width="6"/>`;
+  for(let y=G+14;y<bot;y+=20)s+=`<circle cx="${X-TW/2}" cy="${y}" r="4" fill="#26353c"/><circle cx="${X+TW/2}" cy="${y}" r="4" fill="#26353c"/>`;
+  s+=`<rect x="${X-62}" y="${top-64}" width="124" height="62" rx="8" fill="#e9edf0" stroke="#5e6d75" stroke-width="3"/><text x="${X}" y="${top-38}" text-anchor="middle" font-size="16" font-weight="700" fill="#1b2419">ESP32 + LoRa</text><text x="${X}" y="${top-17}" text-anchor="middle" font-size="15" fill="#1b2419">แบต + TPL5110</text>`;
+  s+=`<rect x="${X+44}" y="${top-118}" width="7" height="54" rx="3" fill="#222"/><rect x="${X-20}" y="${top-2}" width="40" height="13" rx="3" fill="#222"/>`;
+  if(!$('lost').checked)for(const r of[16,28,40])s+=`<path d="M${X+48+r*.7} ${top-118-r*.7}A${r} ${r} 0 0 1 ${X+48+r*.7} ${top-118+r*.7}" stroke="#24762f" stroke-width="3" fill="none"/>`;
+  const rx=X-TW/2-26; s+=`<path d="M${rx} ${top}V${bot}" stroke="#1b2419" stroke-width="2"/>`;
+  for(let c=H;c>=-DEEP;c-=5){const y=G-c*K,b=c%10===0||c===-15||c===5;s+=`<path d="M${rx-(b?10:5)} ${y}H${rx}" stroke="${c<0?'#fff':'#1b2419'}" stroke-width="2"/>`;}
+  const tag=(c,txt,bg)=>{const y=G-c*K,w=txt.length*8+14;return`<rect x="${rx-16-w}" y="${y-13}" width="${w}" height="26" rx="6" fill="${bg}"/><text x="${rx-16-w/2}" y="${y+5}" text-anchor="middle" font-size="15" font-weight="600" fill="#fff">${txt}</text>`};
+  const r=RULE[$('stage').value]; s+=tag(H,'+40 เซ็นเซอร์','#26353c')+tag(10,'+10 วัดได้สูงสุด','#855900');
+  if(r)s+=tag(r[1]-.6,`+${r[1]} ปิดปั๊ม`,'#1769b0')+tag(r[0]-(r[0]>0?3:0),`${r[0]>0?'+':'−'}${Math.abs(r[0])} เปิดปั๊ม`,'#b3261e');
+  s+=tag(-DEEP,'−25 ก้นท่อ','#26353c');
+  s+=`<path d="M${X+TW/2+22} ${top+10}V${wy}" stroke="${near?'#b3261e':'#1b2419'}" stroke-width="2.5"/><path d="M${X+TW/2+15} ${top+10}h14M${X+TW/2+15} ${wy}h14" stroke="${near?'#b3261e':'#1b2419'}" stroke-width="2.5"/>`;
+  s+=`<rect x="${X+TW/2+32}" y="${(top+wy)/2-17}" width="138" height="32" rx="7" fill="#fff"/><text x="${X+TW/2+101}" y="${(top+wy)/2+5}" text-anchor="middle" font-size="17" font-weight="700" fill="${near?'#b3261e':'#1b2419'}">ห่างจริง ${(H-lv).toFixed(1)} ซม.</text>`;
+  s+=`<path d="M860 236H728V262" stroke="#4b6472" stroke-width="20" fill="none"/>`;
+  if(pump)s+=$('leak').checked?`<text x="728" y="300" text-anchor="middle" font-size="16" font-weight="700" fill="#b3261e">ไม่มีน้ำออก</text>`:`<path d="M728 262V${Math.min(G,wy)}" stroke="#3b8fd0" stroke-width="13"/>`;
+  s+=`<text x="792" y="216" text-anchor="middle" font-size="16" font-weight="600" fill="#1b2419">น้ำจากปั๊ม</text><text x="${innerWidth<=560?217:20}" y="496" font-size="15" fill="#fff">ผิวดิน = 0 ซม. · สีเข้มในดิน = ดินอิ่มน้ำ</text>`;
+  $('svg').setAttribute('viewBox',innerWidth<=560?'205 0 440 510':'0 0 860 510');   // phones: zoom in on the tube
+  $('svg').innerHTML=s;
+}
+function chart(){
+  const c=$('chart'),w=c.clientWidth,h=190,p=devicePixelRatio||1;c.width=w*p;c.height=h*p;const g=c.getContext('2d');g.scale(p,p);
+  const cs=getComputedStyle(document.body),col=n=>{const e=document.createElement('i');e.style.color=`var(${n})`;document.body.append(e);const v=getComputedStyle(e).color;e.remove();return v};
+  const y=v=>12+(18-v)/(18+DEEP)*(h-36),x0=46;g.font='13px Sarabun';g.lineWidth=1;
+  const r=RULE[$('stage').value],ln=(v,cl,tx,d)=>{g.strokeStyle=g.fillStyle=cl;g.setLineDash(d);g.beginPath();g.moveTo(x0,y(v));g.lineTo(w,y(v));g.stroke();g.setLineDash([]);g.textAlign='right';g.fillText(tx,x0-6,y(v)+4)};
+  ln(0,col('--mut'),'ผิวดิน',[]);if(r){ln(r[1],col('--water'),'+'+r[1],[5,4]);ln(r[0],col('--red'),(r[0]>0?'+':'−')+Math.abs(r[0]),[5,4])}
+  if(hist.length<2){g.fillStyle=col('--mut');g.textAlign='center';g.fillText('กด “เล่นอัตโนมัติ” เพื่อเริ่มกราฟ',w/2,h-10);return}
+  const a=hist[0][0],b=Math.max(a+48,hist.at(-1)[0]),x=q=>x0+(q-a)/(b-a)*(w-x0-4);
+  g.strokeStyle=col('--water');g.lineWidth=2.5;g.beginPath();hist.forEach(([q,v],i)=>i?g.lineTo(x(q),y(v)):g.moveTo(x(q),y(v)));g.stroke();
+  g.fillStyle=cs.color;const n=Math.max(1,Math.ceil((b-a)/24/8));g.textAlign='center';for(let d=Math.ceil(a/24);d*24<=b;d+=n)g.fillText('วันที่ '+(d+1),Math.min(w-24,Math.max(x0+20,x(d*24))),h-6);
+}
+function draw(){
+  scene();chart();const silent=t-lastRep>=3*+$('every').value||$('lost').checked;
+  $('seen').textContent=$('lost').checked?'ไม่ได้รับข้อมูลใหม่':`ข้อมูลล่าสุดเมื่อ ${((t-lastRep)*60).toFixed(0)} นาทีก่อน`;
+  $('vL').textContent=rep?fmt(rep.l)+' ซม.':'—';$('vD').textContent=rep?rep.d.toFixed(1)+' ซม.':'—';
+  $('pump').classList.toggle('on',pump);$('pTxt').textContent=pump?'เปิด':'ปิด';$('reset').hidden=!latch;
+  let m,c='ok';const st=$('stage').value;
+  if(latch){m='ล็อกปั๊ม: '+latch+' — ให้คนไปตรวจ';c='lost'}
+  else if(silent){m='โหนดเงียบ ระดับน้ำที่เห็นเป็นค่าเก่า';c='lost'}
+  else if(rep?.near){m='น้ำใกล้เซ็นเซอร์เกินไป ค่าที่วัดได้อาจเพี้ยน';c='weak'}
+  else if(pump)m='กำลังเติมน้ำ จนถึง +5 ซม.';
+  else if(st==='harvest')m='หยุดเติมน้ำก่อนเก็บเกี่ยว';
+  else if(st==='flower')m='ช่วงออกดอก รักษาน้ำขังไว้';
+  else m=lv>0?'น้ำขังอยู่ ปล่อยให้ลดลงเอง':'ช่วงแห้ง รอจนถึง −15 ซม.';
+  $('say').textContent=m;$('say').className='say '+c;
+}
+function play(on){clearInterval(timer);timer=on?setInterval(step,60):0;$('play').setAttribute('aria-pressed',on);$('play').textContent=on?'⏸ หยุด':'▶ เล่นอัตโนมัติ'}
+$('play').onclick=()=>play(!timer);
+$('lv').oninput=e=>{play(false);lv=+e.target.value;report();draw()};
+$('stage').onchange=()=>{control();draw()};$('every').onchange=draw;
+$('lost').onchange=()=>{if(!$('lost').checked)report();draw()};$('leak').onchange=draw;
+$('reset').onclick=()=>{latch='';ran=0;report();draw()};
+addEventListener('resize',draw);
+
+$('wires').innerHTML=[['#dc2626','A02YYUW VCC (แดง)','3V3'],['#26282c','A02YYUW GND (ดำ)','GND'],['#7c3aed','A02YYUW TX','GPIO34'],['#0891b2','TPL5110 DONE (มี 10 kΩ ลง GND)','GPIO33'],['#ca8a04','แรงดันแบต หลัง TPL5110 (แบ่งครึ่งด้วย 100 kΩ สองตัว)','GPIO35'],['#2563eb','LoRa SCK / MISO / MOSI','GPIO18 / 19 / 23'],['#0f766e','LoRa NSS / RST / DIO0','GPIO5 / 14 / 26'],['#dc2626','LoRa VCC','3V3 (ห้าม 5V)']].map(([c,a,b])=>`<tr><td><i class="sw" style="background:${c}"></i>${a}</td><td><b>${b}</b></td></tr>`).join('');
+
+function power(){
+  const m=$('pm').value,n=1440/+$('pi').value,wake=n*8*80/3600,use=m==='on'?80*24:wake+(m==='sleep'?240:0);
+  const cap=Math.max(0,+$('pc').value||0),season=Math.max(1,+$('ps').value||1),d=cap*.8/use;
+  $('pi').disabled=m==='on';$('pd').textContent=d>365?'มากกว่า 1 ปี':d>=1?Math.floor(d)+' วัน':'ไม่ถึง 1 วัน';
+  $('pu').textContent=`ใช้ไฟประมาณ ${use<100?use.toFixed(1):Math.round(use).toLocaleString()} mAh ต่อวัน`;
+  const ok=d>=season*1.5,mid=d>=season;
+  $('pv').className='say '+(ok?'ok':mid?'weak':'lost');
+  $('pv').textContent=ok?'พอทั้งฤดู ไม่จำเป็นต้องใช้โซลาร์':mid?'พอแบบเฉียดฉิว ควรเพิ่มแบตหรือใช้โซลาร์':m==='on'?'ต้องใช้โซลาร์ แนะนำแผง 12V 20W กับแบต 12V 7Ah':'ไม่พอทั้งฤดู ใช้แผง 6V 5W หรือเปลี่ยนเป็นตัดไฟด้วย TPL5110';
+}
+for(const i of['pm','pi','pc','ps'])$(i).oninput=power;
+function range(){
+  const m=+$('km').value,rep=m>1000;$('kmT').textContent=m<1000?m+' ม.':(m/1000).toFixed(1)+' กม.';
+  $('chain').innerHTML=['<div><b>โหนดท่อ</b>ESP32 + LoRa + A02YYUW ใช้แบต</div>',rep?'<div class="rep"><b>ตัวทวน (ถ้าจำเป็น)</b>ESP32 + LoRa ใช้โซลาร์</div>':'','<div><b>เกตเวย์</b>ESP32 + LoRa + Wi-Fi + รีเลย์ปั๊ม</div>','<div><b>แดชบอร์ด</b>ดูระดับน้ำผ่าน MQTT บนมือถือ</div>'].filter(Boolean).join('<span aria-hidden="true">→</span>');
+  const[c,x]=m<=500?['ok','น่าจะส่งตรงได้ เริ่มที่ SF9']:m<=1000?['ok','น่าจะส่งตรงได้ ถ้ายกเสา 2–3 ม. ให้พ้นต้นข้าวและมองเห็นกัน']:m<=2500?['weak','ไม่แน่นอน ลองยกเสาและใช้ SF11 ก่อน ถ้าข้อมูลยังหายจึงย้ายเกตเวย์หรือใช้ตัวทวน']:['lost','ไกลเกินกว่าจะหวังส่งตรง ใช้ตัวทวน หรือเพิ่มเกตเวย์ 4G ใกล้แปลง'];
+  $('kmV').className='say card '+c;$('kmV').textContent=x;
+}
+$('km').oninput=range;
+report();draw();power();range();document.fonts?.ready.then(chart);
+</script></body></html>

@@ -1,9 +1,12 @@
 // USB provisioning over Web Serial. Protocol: docs/DESIGN.md §3.2 (newline-delimited JSON @115200)
 import { toast, setPill, el, appendLog, serialLock, USB_SERIAL_FILTERS, portErrorHint, store } from './util.js';
 import { createPinPicker, headerPosition, DEFAULT_PINS } from './pin-picker.js';
-import { getPins, setPins, onPins, sensorWired, getSensorWanted, setSensorWanted, SENSOR_PINS } from './pins-state.js';
+import { getPins, setPins, onPins, sensorWired, getSensorWanted, setSensorWanted, SENSOR_PINS, loraWired, lockBoardKind } from './pins-state.js';
 import { renderWiring } from './wiring.js';
 import { boardBrokerFor, providerForHost } from './brokers.js';
+import { LORA_DEFAULT_RELAYS, LORA_SAFE_PINS, isNode, isField, initLoraForm, fillLoraForm, readLoraForm, loraStatus, loraWiring } from './lora.js';
+
+import { isTube, tubeStatus, battText, fillTubeForm, readTubeForm, initTubeCalibration } from './tube.js';
 
 const $ = id => document.getElementById(id);
 const LOCK = 'ตั้งค่าบอร์ด';
@@ -36,6 +39,9 @@ export function initProvision() {
     syncPresetToHost();
   });
   initHostPresets();
+  initLoraForm($('prov-form'));
+  initTubeCalibration($('prov-form'), async () => { try { return (await request({ cmd: 'info' }, 2000)).info; } catch { return null; } });
+  setInterval(tubeLive, 2000);
   $('prov-send').addEventListener('submit', e => {
     e.preventDefault();
     const line = e.target.elements.line.value.trim();
@@ -95,6 +101,8 @@ function cleanup(msg) {
   $('prov-fields').disabled = true;
   $('prov-relays').replaceChildren(el('tr', {},
     el('td', { colspan: 8, class: 'muted' }, 'เชื่อมต่อบอร์ดผ่าน USB เพื่อดูผังขาและทดสอบรีเลย์')));
+  $('prov-relay-cards').hidden = false;
+  lockBoardKind(null);   // also resets which pins may be picked
   renderPickList();
   boardListeners.forEach(fn => fn(null));
   if (msg) toast(msg);
@@ -130,8 +138,8 @@ function onLine(line) {
   if (line.startsWith('{')) {
     let msg;
     try { msg = JSON.parse(line); } catch { appendLog($('prov-log'), line); return; }
-    appendLog($('prov-log'), line, 'rx-json');
     const w = waiters.get(msg.type);
+    if (!w?.quiet) appendLog($('prov-log'), line, 'rx-json');
     if (w) { clearTimeout(w.timer); waiters.delete(msg.type); w.resolve(msg); }
     else if (msg.type === 'parse' || msg.type === 'unknown') {
       for (const [, w2] of waiters) { clearTimeout(w2.timer); w2.resolve(msg); }
@@ -171,19 +179,19 @@ async function writeLine(line, logAs = line) {
   const writer = port.writable.getWriter();
   try {
     await writer.write(new TextEncoder().encode(line + '\n'));
-    appendLog($('prov-log'), `> ${logAs}`, 'tx');
+    if (logAs !== null) appendLog($('prov-log'), `> ${logAs}`, 'tx');
   } finally {
     writer.releaseLock();
   }
 }
 
 // Send a JSON command and resolve with the reply of the same "type". `logAs` = redacted copy for the console.
-function request(obj, timeoutMs = 2500, logAs) {
+function request(obj, timeoutMs = 2500, logAs, quiet = false) {
   const type = obj.cmd;
   return new Promise(async (resolve, reject) => {
     const timer = setTimeout(() => { waiters.delete(type); reject(new Error(`timeout waiting for "${type}"`)); }, timeoutMs);
-    waiters.set(type, { resolve, reject, timer });
-    try { await writeLine(JSON.stringify(obj), logAs && JSON.stringify(logAs)); }
+    waiters.set(type, { resolve, reject, timer, quiet });
+    try { await writeLine(JSON.stringify(obj), quiet ? null : logAs && JSON.stringify(logAs)); }
     catch (err) { clearTimeout(timer); waiters.delete(type); reject(err); }
   });
 }
@@ -197,22 +205,34 @@ async function refreshInfo(retries = 1) {
     } catch { /* board may still be booting */ }
     await sleep(800);
   }
-  toast('บอร์ดไม่ตอบคำสั่ง info — ตรวจว่าแฟลชเฟิร์มแวร์ของโปรเจกต์นี้แล้ว');
+  toast('บอร์ดไม่ตอบคำสั่ง info — ตรวจว่าแฟลชเฟิร์มแวร์ของโปรเจกต์นี้แล้ว · ถ้าเป็นโหนดท่อดูน้ำ บอร์ดอาจหลับอยู่ ให้กด “รีเซ็ตบอร์ด”', 8000);
   return false;
 }
 
+// Show the settings that belong to this board: Wi-Fi/MQTT (not on a LoRa node), LoRa, LoRa node.
+function showRoleFields(info) {
+  for (const n of document.querySelectorAll('#prov-form [data-for]')) {
+    const show = { wifi: !isField(info), lora: !!info.lora, node: isNode(info), field: isField(info), tube: isTube(info) }[n.dataset.for];
+    n.hidden = !show;
+    for (const c of n.matches('fieldset') ? [n] : n.querySelectorAll('input, select')) c.disabled = !show;   // hidden fields must not block saving
+  }
+}
+
 function showInfo(info) {
+  if (isField(info)) info.topic_prefix = `…/<ชื่อเกตเวย์>-n${info.lora.node}/`;
   lastInfo = info;
   boardListeners.forEach(fn => fn(info));
   const rows = [
     ['Chip', `${info.chip} rev ${info.rev} · ${info.flash_mb} MB`],
     ['Firmware', info.fw],
     ['MAC', info.mac],
-    ['Device ID', info.device_id],
-    ['Wi-Fi', `${WIFI_STATE[info.wifi] || info.wifi}${info.wifi === 'connected' && info.wifi_ssid ? ` “${info.wifi_ssid}”` : ''}${info.ip ? ` · ${info.ip} · ${info.rssi} dBm` : ''}`],
+    ['Device ID', isField(info) ? `โหนดหมายเลข ${info.lora.node}` : info.device_id],
+    ...(info.lora ? [['LoRa', loraStatus(info)]] : []),
+    ...(isTube(info) ? [['ระดับน้ำ', tubeStatus(info.tube)], ['แบตเตอรี่', battText(info.tube.batt_mv / 1000)]] : []),
+    ...(isField(info) ? [] : [['Wi-Fi', `${WIFI_STATE[info.wifi] || info.wifi}${info.wifi === 'connected' && info.wifi_ssid ? ` “${info.wifi_ssid}”` : ''}${info.ip ? ` · ${info.ip} · ${info.rssi} dBm` : ''}`]]),
     ...(info.sensor ? [['เซ็นเซอร์ SHT31', sensorText(info.sensor)]] : []),
     ...(info.ap_ssid ? [['ตั้งค่าผ่านมือถือ', `Wi-Fi “${info.ap_ssid}” · รหัส ${info.ap_pass}${info.portal ? ' · เปิดอยู่' : ''}`]] : []),
-    ['MQTT', info.mqtt_host ? `${info.mqtt_host}:${info.mqtt_port} · ${info.mqtt ? 'connected' : 'not connected'}` : 'ยังไม่ตั้งค่า'],
+    ...(isField(info) ? [] : [['MQTT', info.mqtt_host ? `${info.mqtt_host}:${info.mqtt_port} · ${info.mqtt ? 'connected' : 'not connected'}` : 'ยังไม่ตั้งค่า']]),
   ];
   $('prov-info').replaceChildren(...rows.flatMap(([k, v]) => [el('dt', {}, k), el('dd', { 'data-k': k }, String(v))]));
   checkFirmwareVersion(info);
@@ -234,13 +254,32 @@ function showInfo(info) {
   // firmware with per-channel polarity: set it per row in the relay table instead (applies at once)
   $('active-low-all').hidden = info.low_mask !== undefined;
   f.restore_state.checked = info.restore_state !== false;
+  if (info.lora) fillLoraForm($('prov-form'), info);
+  if (isTube(info)) fillTubeForm($('prov-form'), info);
+  showRoleFields(info);
   $('prov-fields').disabled = false;
   buildHostPresets();
 
   if (info.sensor?.present) setSensorWanted(true);   // a sensor is plugged in: show it in the wiring diagrams
+  $('prov-relay-cards').hidden = isTube(info);
+  if (isTube(info)) return;                                // no relays: nothing to pick or test
+  lockBoardKind(isNode(info) ? 'node' : info.lora ? 'gateway' : 'wifi');   // diagrams show this board
   renderPinMap(info);
   syncPicker(info);
   renderSavedNets(info);
+}
+
+/** A tube measures all the time while it is on USB: keep the two live lines fresh. */
+async function tubeLive() {
+  if (!port || !isTube(lastInfo) || waiters.size || document.hidden || $('prov-fields').disabled) return;
+  try {
+    const { info } = await request({ cmd: 'info' }, 1500, null, true);
+    if (!isTube(info)) return;
+    const put = (k, v) => { const dd = $('prov-info').querySelector(`dd[data-k="${k}"]`); if (dd) dd.textContent = v; };
+    put('ระดับน้ำ', tubeStatus(info.tube));
+    put('แบตเตอรี่', battText(info.tube.batt_mv / 1000));
+    put('LoRa', loraStatus(info));
+  } catch { /* asleep or unplugged */ }
 }
 
 function sensorText(s) {
@@ -429,7 +468,11 @@ async function saveConfig() {
   const form = $('prov-form');
   if (!form.reportValidity()) return;
   const f = form.elements;
-  const payload = {
+  let lora;
+  if (lastInfo?.lora) {
+    try { lora = readLoraForm(form, lastInfo); } catch (err) { return toast(err.message, 6000); }
+  }
+  const payload = isField(lastInfo) ? { cmd: 'set_config' } : {
     cmd: 'set_config',
     wifi_ssid: f.wifi_ssid.value.trim(),
     mqtt_host: f.mqtt_host.value.trim(),
@@ -445,6 +488,8 @@ async function saveConfig() {
   // empty password fields = keep the value already stored on the board
   if (f.wifi_pass.value) payload.wifi_pass = f.wifi_pass.value;
   if (f.mqtt_pass.value) payload.mqtt_pass = f.mqtt_pass.value;
+  if (lora) payload.lora = lora;
+  if (isTube(lastInfo)) payload.tube = readTubeForm(form);
   if (!payload.device_id) delete payload.device_id;
   if (lastInfo?.safe_pins) payload.relay_pins = picker.getPins();   // firmware >= 1.0.6
   if (lastInfo?.low_mask !== undefined) delete payload.active_low;   // polarity is saved per channel from the relay table
@@ -454,6 +499,7 @@ async function saveConfig() {
   const shown = { ...payload };
   if (shown.wifi_pass) shown.wifi_pass = '***';
   if (shown.mqtt_pass) shown.mqtt_pass = '***';
+  if (shown.lora?.code) shown.lora = { ...shown.lora, code: '***' };
 
   $('prov-fields').disabled = true;
   try {
@@ -477,8 +523,15 @@ let picker;
 function initPicker() {
   picker = createPinPicker($('pin-picker'), { onChange: renderPickList });
   picker.setPins(getPins());                       // last selection in this browser
-  onPins(pins => renderWiring($('pick-wiring'), pins, { sensor: sensorWired() }));
-  $('pick-default').addEventListener('click', () => { picker.setPins(DEFAULT_PINS); renderPickList(); });
+  onPins(pins => {
+    const sensor = sensorWired(), lora = loraWired();
+    if (!port) picker.setAllowed(lora ? LORA_SAFE_PINS : null);       // a connected board sends its own list
+    if (picker.getPins().join() !== pins.join()) { picker.setPins(pins); renderPickList(); }
+    $('lora-wiring').hidden = !lora;
+    if (lora) $('lora-wiring-table').replaceChildren(loraWiring(sensor));
+    renderWiring($('pick-wiring'), pins, { sensor, lora });
+  });
+  $('pick-default').addEventListener('click', () => { picker.setPins(loraWired() ? LORA_DEFAULT_RELAYS : DEFAULT_PINS); renderPickList(); });
   $('pick-clear').addEventListener('click', () => { picker.setPins([]); renderPickList(); });
   $('pick-save').addEventListener('click', savePins);
   renderPickList();
@@ -499,6 +552,7 @@ function renderPickList() {
 }
 
 function syncPicker(info) {
+  picker.setAllowed(info.safe_pins);
   picker.setPins(info.relay_pins || DEFAULT_PINS.slice(0, info.relay_count || 8));
   $('pick-note').textContent = info.safe_pins
     ? 'เปลี่ยนขาแล้วบอร์ดจะรีบูต และรีเลย์ทุกช่องเริ่มที่ OFF'

@@ -22,8 +22,10 @@
         <h1><span class="b-plug">Plug</span><span class="b-pilot">Pilot</span></h1>
         <p class="sub">ESP32 · MQTT · Web Serial · Browser Flasher</p>
       </div>
+      <button id="site-chip" class="btn small" type="button" hidden></button>
     </div>
     <nav class="tabs" role="tablist">
+      <button class="tab" data-tab="site" role="tab">📍 เลือกงาน</button>
       <button class="tab tab-start" data-tab="start" role="tab">★ เริ่มต้นใช้งาน</button>
       <button class="tab" data-tab="learn" role="tab">📚 บทเรียน</button>
       <button class="tab active" data-tab="dashboard" role="tab">แดชบอร์ด</button>
@@ -31,6 +33,7 @@
       <button class="tab" data-tab="flash" role="tab">แฟลชเฟิร์มแวร์</button>
       <button class="tab" data-tab="overview" role="tab">ภาพรวมระบบ</button>
       <a class="tab-link" href="farm-twin.html">🌱 ฟาร์มจำลอง</a>
+      <a class="tab-link" href="awd-tube.html">🌾 ท่อดูน้ำ</a>
     </nav>
   </header>
 
@@ -39,6 +42,9 @@
   </div>
 
   <main>
+    <!-- ================= WHERE TO INSTALL ================= -->
+    <section id="tab-site" class="panel"><div id="site"></div></section>
+
     <!-- ================= SETUP WIZARD ================= -->
     <section id="tab-start" class="panel">
       <div id="wizard"></div>
@@ -179,16 +185,16 @@
           <div class="card-head"><h2>ค่าการตั้งค่า</h2></div>
           <form id="prov-form" class="grid-form" autocomplete="off">
             <fieldset disabled id="prov-fields" class="span2 grid-form inner">
-              <label class="span2">Wi-Fi SSID
+              <label class="span2" data-for="wifi">Wi-Fi SSID
                 <div class="row">
                   <input name="wifi_ssid" list="ssid-list" required />
                   <datalist id="ssid-list"></datalist>
                   <button type="button" id="prov-scan" class="btn small">สแกน</button>
                 </div>
               </label>
-              <label class="span2">Wi-Fi Password <input name="wifi_pass" type="password" placeholder="(เว้นว่าง = ใช้ค่าเดิม)" /></label>
-              <div id="prov-nets" class="span2 saved-nets" hidden></div>
-              <label class="span2">MQTT Host (IP / hostname)
+              <label class="span2" data-for="wifi">Wi-Fi Password <input name="wifi_pass" type="password" placeholder="(เว้นว่าง = ใช้ค่าเดิม)" /></label>
+              <div class="span2" data-for="wifi"><div id="prov-nets" class="saved-nets" hidden></div></div>
+              <label class="span2" data-for="wifi">MQTT Host (IP / hostname)
                 <div class="row host-row">
                   <select id="mqtt-preset" aria-label="เลือก broker"></select>
                   <input name="mqtt_host" list="mqtt-host-list" placeholder="เช่น xxxx.s1.eu.hivemq.cloud หรือ xxxx.ala.asia-southeast1.emqxsl.com" autocomplete="off" />
@@ -196,13 +202,46 @@
                 </div>
                 <span id="mqtt-preset-note" class="field-note"></span>
               </label>
-              <label>MQTT Port (TCP) <input name="mqtt_port" type="number" value="1883" min="1" max="65535" /></label>
-              <label>MQTT Username <input name="mqtt_user" /></label>
-              <label>MQTT Password <input name="mqtt_pass" type="password" placeholder="(เว้นว่าง = ใช้ค่าเดิม)" /></label>
-              <label>Device ID <input name="device_id" pattern="[A-Za-z0-9_\-]{1,32}" /></label>
-              <label>Base topic <input name="base" value="home" pattern="[A-Za-z0-9_\-/]{1,32}" /></label>
-              <label>Timezone (สำหรับตั้งเวลา) <input name="tz" value="ICT-7" maxlength="40" title="POSIX TZ — ประเทศไทย = ICT-7" /></label>
-              <div class="checks">
+              <label data-for="wifi">MQTT Port (TCP) <input name="mqtt_port" type="number" value="1883" min="1" max="65535" /></label>
+              <label data-for="wifi">MQTT Username <input name="mqtt_user" /></label>
+              <label data-for="wifi">MQTT Password <input name="mqtt_pass" type="password" placeholder="(เว้นว่าง = ใช้ค่าเดิม)" /></label>
+              <label data-for="wifi">Device ID <input name="device_id" pattern="[A-Za-z0-9_\-]{1,32}" /></label>
+              <label data-for="wifi">Base topic <input name="base" value="home" pattern="[A-Za-z0-9_\-/]{1,32}" /></label>
+              <label data-for="wifi">Timezone (สำหรับตั้งเวลา) <input name="tz" value="ICT-7" maxlength="40" title="POSIX TZ — ประเทศไทย = ICT-7" /></label>
+              <fieldset data-for="lora" class="span2 grid-form inner lora-fields" hidden>
+                <h3 class="span2">LoRa <span class="muted">— ความถี่ ความเร็ว และรหัสกลุ่ม ต้องเหมือนกันทุกบอร์ด</span></h3>
+                <label>ความถี่ <select name="lora_khz">
+                  <option value="920400">920.4 MHz</option><option value="921400">921.4 MHz</option><option value="922400">922.4 MHz</option>
+                  <option value="923200" selected>923.2 MHz</option><option value="924400">924.4 MHz</option></select></label>
+                <label>ระยะ / ความเร็ว <select name="lora_sf">
+                  <option value="7">ใกล้ ตอบสนองเร็ว (SF7)</option><option value="9" selected>สมดุล (SF9)</option><option value="11">ไกล ตอบสนองช้า (SF11)</option></select></label>
+                <label>กำลังส่ง (dBm) <input name="lora_dbm" type="number" min="2" max="17" value="14" required /></label>
+                <label class="span2">รหัสกลุ่ม (ใช้เข้ารหัสข้อมูล)
+                  <div class="row"><input name="lora_code" minlength="12" maxlength="63" autocomplete="off" spellcheck="false" />
+                    <button type="button" id="lora-new-code" class="btn small">สร้างรหัส</button></div>
+                  <span class="field-note">สร้างครั้งเดียวที่บอร์ดแรก แล้ววางรหัสเดียวกันให้บอร์ดอื่น · จดเก็บไว้ เพราะอ่านกลับจากบอร์ดไม่ได้</span></label>
+                <fieldset data-for="field" class="span2 grid-form inner" hidden>
+                  <label>หมายเลขโหนด (ห้ามซ้ำ) <input name="lora_node" type="number" min="1" max="8" value="1" required /></label>
+                </fieldset>
+                <fieldset data-for="tube" class="span2 grid-form inner" hidden>
+                  <label>ส่งข้อมูลทุก (นาที) <input name="tube_interval" type="number" min="1" max="120" step="1" value="30" required />
+                    <span class="field-note">ตั้งเวลาบนบอร์ด TPL5110 ให้ตรงกัน</span></label>
+                  <label>หัวเซ็นเซอร์สูงจากดิน (ซม.) <input name="tube_height" type="number" min="30" max="150" step="0.1" value="40" required /></label>
+                  <label>ท่อฝังลึก (ซม.) <input name="tube_depth" type="number" min="10" max="100" step="0.1" value="25" required /></label>
+                  <label>ตัวคูณแก้ค่า <input name="tube_factor" type="number" min="0.9" max="1.1" step="0.001" value="1.000" required /></label>
+                  <label class="span2">เทียบกับไม้บรรทัด: ระยะจริงจากหัวเซ็นเซอร์ถึงผิวน้ำ (ซม.)
+                    <div class="row"><input name="tube_real" type="number" min="30" max="150" step="0.1" placeholder="เช่น 45.0" />
+                      <button type="button" id="tube-calibrate" class="btn small">คำนวณตัวคูณ</button></div>
+                    <span class="field-note">ต่อ USB อยู่ บอร์ดจะวัดใหม่เรื่อยๆ ดูค่าที่บรรทัด “ระดับน้ำ”</span></label>
+                </fieldset>
+                <fieldset data-for="node" class="span2 grid-form inner" hidden>
+                  <label>ส่งข้อมูลทุก (วินาที) <input name="lora_report" type="number" min="10" max="3600" value="30" required /></label>
+                  <label>ขาดการติดต่อเกิน (นาที) → ปิดรีเลย์ <input name="lora_lost" type="number" min="0.5" max="240" step="0.1" value="3" required /></label>
+                  <label>เปิดต่อเนื่องได้นานสุด (นาที) <input name="lora_max" type="number" min="0" max="720" step="0.1" value="30" required />
+                    <span class="field-note">0 = ไม่จำกัด</span></label>
+                </fieldset>
+              </fieldset>
+              <div class="checks" data-for="wifi">
                 <label class="check"><input type="checkbox" name="mqtt_tls" /> ใช้ TLS (MQTTS — Cloud broker port 8883)</label>
                 <label class="check" id="active-low-all"><input type="checkbox" name="active_low" checked /> รีเลย์ Active-LOW (ทุกช่อง)</label>
                 <label class="check"><input type="checkbox" name="restore_state" checked /> คืนสถานะหลังไฟดับ</label>
@@ -216,6 +255,7 @@
         </div>
       </div>
 
+      <div id="prov-relay-cards">
       <div class="card">
         <div class="card-head">
           <h2>เลือกขา GPIO สำหรับรีเลย์</h2>
@@ -231,7 +271,7 @@
             <h3>ช่องรีเลย์ที่เลือก</h3>
             <ol id="pick-list" class="pick-list"></ol>
             <div class="actions">
-              <button id="pick-default" class="btn small" type="button">ค่าเริ่มต้น (8 ช่อง)</button>
+              <button id="pick-default" class="btn small" type="button">ค่าเริ่มต้น</button>
               <button id="pick-clear" class="btn small" type="button">ล้าง</button>
             </div>
             <div class="actions">
@@ -239,6 +279,10 @@
             </div>
             <p id="pick-note" class="muted small-note">เชื่อมต่อบอร์ดผ่าน USB เพื่อบันทึก — วางแผนต่อสายได้เลยโดยไม่ต้องต่อบอร์ด</p>
           </div>
+        </div>
+        <div id="lora-wiring" hidden>
+          <h3 class="sub-h">ต่อโมดูล LoRa (SX1276 / RFM95)</h3>
+          <div id="lora-wiring-table"></div>
         </div>
         <h3 class="sub-h">ผังการต่อวงจร <span class="muted">— เปลี่ยนตามขาที่เลือกด้านบนทันที (ชี้เมาส์ที่สายเพื่อดูรายละเอียด)</span></h3>
         <div id="pick-wiring" class="wiring-wrap"></div>
@@ -276,6 +320,7 @@
           </ol>
         </details>
       </div>
+      </div>
 
       <div class="card">
         <div class="card-head">
@@ -307,6 +352,22 @@
             <h2>ไฟล์เฟิร์มแวร์</h2>
             <span id="flash-status" class="pill off">Idle</span>
           </div>
+          <div id="fw-choice" hidden>
+            <h3 class="sub-h">1. เลือกอุปกรณ์ที่ใช้</h3>
+            <div id="fw-kits" class="roles kits" role="radiogroup" aria-label="อุปกรณ์ที่ใช้"></div>
+            <div id="fw-role-box" hidden>
+              <h3 class="sub-h">2. บอร์ดนี้ทำหน้าที่อะไร</h3>
+              <div id="fw-roles" class="roles" role="radiogroup" aria-label="บอร์ดนี้ทำหน้าที่อะไร"></div>
+            </div>
+            <p class="actions"><button id="fw-show-wiring" class="btn small" type="button">ดูผังต่อสายของชุดนี้</button></p>
+          </div>
+          <p id="fw-sensor-note" class="muted small-note" hidden>SHT31: VIN → 3V3 · GND → GND · SCL → GPIO22 · SDA → GPIO21 — เฟิร์มแวร์หาเซ็นเซอร์เอง เสียบเพิ่มหรือถอดออกภายหลังได้โดยไม่ต้องแฟลชใหม่</p>
+          <p id="fw-sensor-pins" class="field-note warn" hidden>⚠ GPIO21 หรือ GPIO22 ถูกเลือกเป็นขารีเลย์ เซ็นเซอร์จึงใช้ไม่ได้ — เปลี่ยนขารีเลย์ในแท็บ “ตั้งค่าบอร์ด (USB)” ก่อน</p>
+          <div id="fw-lora-note" class="lora-warn" hidden>
+            ⚠ <b>LoRa เป็นรุ่นทดลอง</b> ยังไม่ได้ลองกับวิทยุจริง · ใช้กับโมดูล <b>SX1276 / RFM95 รุ่น 868/915 MHz</b> และต้อง<b>ต่อเสาอากาศก่อนจ่ายไฟ</b> ·
+            หลังแฟลช ไปแท็บ “ตั้งค่าบอร์ด (USB)” เพื่อดูผังต่อสายและตั้งรหัสกลุ่มให้ตรงกันทุกบอร์ด
+          </div>
+          <p id="fw-tube-note" class="lora-warn" hidden>⚠ <b>รุ่นทดลอง</b> ทดสอบตรรกะบนคอมแล้ว แต่ยังไม่ได้ลองกับเซ็นเซอร์ วิทยุ และปั๊มจริง · ถอดไฟแบตออกก่อนเสียบ USB</p>
           <div id="fw-latest" class="latest" hidden>
             <div>
               <b>เฟิร์มแวร์ล่าสุด <span id="fw-version" class="mono"></span></b>
@@ -391,6 +452,11 @@
           <h2>วงจรการต่ออุปกรณ์</h2>
           <div class="row">
             <span id="ov-wiring-count" class="pill on"></span>
+            <select id="ov-kind" aria-label="แบบบอร์ด">
+              <option value="wifi">Wi-Fi</option>
+              <option value="gateway">เกตเวย์ LoRa</option>
+              <option value="node">โหนด LoRa</option>
+            </select>
             <label class="check"><input type="checkbox" id="ov-sensor" /> เซ็นเซอร์ SHT31</label>
             <button id="ov-edit-pins" class="btn small" type="button">เปลี่ยนขารีเลย์</button>
           </div>
@@ -404,6 +470,7 @@
         <div class="two-col wiring-info">
           <div class="table-wrap" id="ov-wiring-table"></div>
           <ul class="wiring-notes">
+            <li id="ov-lora-notes" hidden><b>โมดูล LoRa:</b> ต่อเสาอากาศก่อนจ่ายไฟ · ใช้ 3V3 เท่านั้น ห้าม 5V · ลำดับขาบนโมดูลจริงอาจไม่ตรงกับรูป ให้ดู<b>ชื่อขา</b> · บอร์ดมีขา 3V3 ขาเดียว ถ้าใช้ SHT31 ด้วยให้แยกไฟผ่านเบรดบอร์ด</li>
             <li><b>ไฟเลี้ยงโมดูล:</b> VCC → 5V ของบอร์ด (หรือแหล่งจ่าย 5V แยก) · GND ต้องต่อร่วมกับ GND ของ ESP32 เสมอ</li>
             <li><b>สายสัญญาณ:</b> GPIO แต่ละขา → IN ของช่องเดียวกัน (CH1 → IN1 …) โมดูลส่วนใหญ่เป็น Active-LOW</li>
             <li><b>ฝั่งไฟบ้าน:</b> สาย L เข้า <b>COM</b> · ขา <b>NO</b> ไปที่เครื่องใช้ไฟฟ้า · สาย N ต่อตรงเข้าเครื่องใช้ไฟฟ้า (ไม่ผ่านรีเลย์)</li>

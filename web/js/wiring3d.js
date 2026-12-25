@@ -6,7 +6,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { J2, J3, ALIAS } from './pin-picker.js';
-import { wireColor } from './wiring.js';
+import { wireColor, loraWires } from './wiring.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const PITCH = 2.54;
@@ -233,25 +233,75 @@ function buildRelay(n, ox) {
 }
 
 // ---------- SHT31 breakout ----------
-function buildSht31(ox, oz) {
+/** `front`: the board sits in front of the ESP32, so its header is on the far edge. */
+function buildSht31(ox, oz, front = false) {
   const g = new THREE.Group();
   const W = 14, D = 16;
   const tex = canvasTexture(W, D, 20, (c, w, h, ppm) => {
     c.fillStyle = '#5b2a86'; c.fillRect(0, 0, w, h);
     c.strokeStyle = '#c9a227'; c.lineWidth = 0.6 * ppm;
-    c.beginPath(); c.arc(3 * ppm, 3.2 * ppm, 1.6 * ppm, 0, 7); c.stroke();
+    c.beginPath(); c.arc(3 * ppm, (front ? D - 3.2 : 3.2) * ppm, 1.6 * ppm, 0, 7); c.stroke();
     c.fillStyle = '#f3e8ff'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.font = `700 ${2.2 * ppm}px "IBM Plex Mono", monospace`; c.fillText('SHT31', w / 2 + 1 * ppm, 3.3 * ppm);
+    c.font = `700 ${2.2 * ppm}px "IBM Plex Mono", monospace`; c.fillText('SHT31', w / 2 + 1 * ppm, (front ? D - 3.3 : 3.3) * ppm);
     c.font = `600 ${1.2 * ppm}px "IBM Plex Mono", monospace`;
-    ['VIN', 'GND', 'SCL', 'SDA'].forEach((t, j) => c.fillText(t, (W / 2 + (j - 1.5) * PITCH) * ppm, (D - 5.2) * ppm));
+    ['VIN', 'GND', 'SCL', 'SDA'].forEach((t, j) => c.fillText(t, (W / 2 + (j - 1.5) * PITCH) * ppm, (front ? 5.2 : D - 5.2) * ppm));
   });
   g.add(texturedBox(W, PCB_T, D, new THREE.MeshStandardMaterial({ color: 0x5b2a86, roughness: 0.6 }),
     new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 }), 0, PCB_T / 2, 0));
   g.add(box(2.5, 0.9, 2.5, mat.chip, 0, PCB_T + 0.45, -0.5));
   const xs = [0, 1, 2, 3].map(j => (j - 1.5) * PITCH);
-  headerRow(g, xs, D / 2 - 2.2);
+  const hz = front ? 2.2 - D / 2 : D / 2 - 2.2;
+  headerRow(g, xs, hz);
   g.position.set(ox, 0, oz);
-  return { group: g, pin: j => V(ox + xs[j], PCB_T, oz + D / 2 - 2.2), rect: { x0: ox - W / 2, x1: ox + W / 2, z0: oz - D / 2, z1: oz + D / 2 } };
+  return { group: g, pin: j => V(ox + xs[j], PCB_T, oz + hz), rect: { x0: ox - W / 2, x1: ox + W / 2, z0: oz - D / 2, z1: oz + D / 2 } };
+}
+
+// ---------- LoRa module (SX1276 / RFM95 on a breakout) ----------
+function buildLora(names, ox, oz) {
+  const g = new THREE.Group();
+  const W = 27, D = 29;
+  const xs = names.map((_, j) => (j - (names.length - 1) / 2) * PITCH), hz = 2.2 - D / 2;
+  const green = new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.6 });
+  const tex = canvasTexture(W, D, 20, (c, w, h, ppm) => {
+    c.fillStyle = '#14532d'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#ecfdf5'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = `600 ${0.95 * ppm}px "IBM Plex Mono", monospace`;
+    names.forEach((t, j) => c.fillText(t, (W / 2 + xs[j]) * ppm, 5.1 * ppm));
+    c.font = `600 ${1.2 * ppm}px "IBM Plex Mono", monospace`;
+    c.fillText('ANT', (W / 2 + 7) * ppm, (D - 2) * ppm);
+  });
+  g.add(texturedBox(W, PCB_T, D, green, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 }), 0, PCB_T / 2, 0));
+  const canTex = canvasTexture(16, 16, 24, (c, w, h, ppm) => {
+    c.fillStyle = '#d4d8dc'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#3f454c'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = `700 ${2.6 * ppm}px "IBM Plex Mono", monospace`; c.fillText('LoRa', w / 2, h * 0.3);
+    c.font = `600 ${1.6 * ppm}px "IBM Plex Mono", monospace`; c.fillText('SX1276', w / 2, h * 0.53); c.fillText('RFM95', w / 2, h * 0.68);
+    c.font = `500 ${1.2 * ppm}px "IBM Plex Mono", monospace`; c.fillText('868/915 MHz', w / 2, h * 0.86);
+  });
+  g.add(texturedBox(16, 2.4, 16, mat.silver, new THREE.MeshStandardMaterial({ map: canTex, metalness: 0.6, roughness: 0.35 }), -3.5, PCB_T + 1.2, 1.8));
+  headerRow(g, xs, hz);
+  // SMA socket with an upright whip antenna
+  const ax = 10, az = D / 2 - 4.5;
+  g.add(box(6, 4, 6, mat.gold, ax, PCB_T + 2, az));
+  g.add(cyl(3.1, 7, mat.gold, ax, PCB_T + 7, az, 6));
+  const whip = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 3.2, 38, 24), mat.plastic);
+  whip.position.set(ax, PCB_T + 29, az);
+  whip.castShadow = true;
+  g.add(whip, cyl(2.1, 1.2, mat.plastic, ax, PCB_T + 48.6, az));
+  g.position.set(ox, 0, oz);
+  return { group: g, pin: name => V(ox + xs[names.indexOf(name)], PCB_T, oz + hz), antenna: V(ox + ax, 0, oz + az),
+    rect: { x0: ox - W / 2, x1: ox + W / 2, z0: oz - D / 2, z1: oz + D / 2 } };
+}
+
+/** Small strip whose pins are all joined: splits the board's only 3V3 pin. */
+function buildSplit(ox, oz) {
+  const g = new THREE.Group();
+  const xs = [-1, 0, 1].map(j => j * PITCH * 1.5);
+  g.add(box(12, PCB_T, 7, mat.white, 0, PCB_T / 2, 0));
+  g.add(box(10.5, 0.15, 1, new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 }), 0, PCB_T + 0.05, 2.6));
+  headerRow(g, xs, 0);
+  g.position.set(ox, 0, oz);
+  return { group: g, pin: j => V(ox + xs[j], PCB_T, oz), rect: { x0: ox - 6, x1: ox + 6, z0: oz - 3.5, z1: oz + 3.5 } };
 }
 
 // ---------- jumper wire with Dupont housings ----------
@@ -364,6 +414,9 @@ function mainsCable(scene, a, b, color, tipped = false, wander = 0) {
   scene.add(m);
 }
 
+// Pin order on the drawn module: the board pins it connects to, left to right.
+const LORA_ORDER = ['GND', 'RST', 'DIO0', 'NSS', 'SCK', 'MISO', 'MOSI', '3V3'];
+
 // ---------- mount ----------
 export function mount3D(container, pins, opts = {}) {
   const n = pins.length;
@@ -429,7 +482,8 @@ export function mount3D(container, pins, opts = {}) {
     { row: 'J3', idx: 2, j: 2, color: SCL_COLOR },
     { row: 'J3', idx: 5, j: 3, color: SDA_COLOR },
   ] : [];
-  const used = new Set([...relayWires, ...sensorWires].map(w => `${w.row}${w.idx}`));
+  const radioWires = opts.lora ? loraWires() : [];
+  const used = new Set([...relayWires, ...sensorWires, ...radioWires].map(w => `${w.row}${w.idx}`));
 
   const esp = buildEsp32(used);
   scene.add(esp.group);
@@ -437,10 +491,24 @@ export function mount3D(container, pins, opts = {}) {
   const relay = buildRelay(n, RELAY_X);
   scene.add(relay.group);
   let sht = null;
-  if (sensor) { sht = buildSht31(10, -48); scene.add(sht.group); }
+  if (sensor) { sht = opts.lora ? buildSht31(36, 48, true) : buildSht31(10, -48); scene.add(sht.group); }
+
+  // LoRa module in front of the board; with the SHT31 both take 3V3 from a shared strip between them
+  let radio = null, split = null;
+  if (opts.lora) {
+    radio = buildLora(LORA_ORDER, -14, 56);
+    scene.add(radio.group);
+    if (sensor) { split = buildSplit(14, 46); scene.add(split.group); }
+  }
 
   relayWires.forEach((w, k) => jumper(scene, esp.pinBase(w.row, w.idx), relay.pin(w.target), w.color, { k, ra: esp.rect, rb: relay.rect }));
-  sensorWires.forEach((w, k) => jumper(scene, esp.pinBase(w.row, w.idx), sht.pin(w.j), w.color, { k: k + 20, ra: esp.rect, rb: sht.rect }));
+  sensorWires.forEach((w, k) => (split && w.j === 0
+    ? jumper(scene, split.pin(2), sht.pin(0), w.color, { k: k + 20, ra: split.rect, rb: sht.rect })
+    : jumper(scene, esp.pinBase(w.row, w.idx), sht.pin(w.j), w.color, { k: k + 20, ra: esp.rect, rb: sht.rect })));
+  radioWires.forEach((w, k) => (split && w.pin === '3V3'
+    ? jumper(scene, split.pin(0), radio.pin('3V3'), w.color, { k: k + 30, ra: split.rect, rb: radio.rect })
+    : jumper(scene, esp.pinBase(w.row, w.idx), radio.pin(w.pin), w.color, { k: k + 30, ra: esp.rect, rb: radio.rect })));
+  if (split) jumper(scene, esp.pinBase('J2', 0), split.pin(1), RED, { k: 40, ra: esp.rect, rb: split.rect });
 
   // mains: COM -> L rail, NO -> load -> N rail
   const LX = RELAY_X + relay.W / 2 + 44, NX = LX + 9;
@@ -478,7 +546,12 @@ export function mount3D(container, pins, opts = {}) {
   lbl('L', LX, 6, relay.D / 2 + 16, { size: 5, color: '#fff', bg: '#dc2626' });
   lbl('N', NX, 6, relay.D / 2 + 16, { size: 5, color: '#fff', bg: '#2563eb' });
   lbl('ไฟบ้าน 220V AC', (LX + NX) / 2, 6, relay.D / 2 + 27, { size: 3 });
-  if (sht) lbl('SHT31 (3.3V)', 10, 22, -58, { size: 3.6 });
+  if (sht) lbl('SHT31 (3.3V)', opts.lora ? 36 : 10, opts.lora ? 6 : 22, opts.lora ? 64 : -58, { size: 3.6 });
+  if (radio) {
+    lbl('โมดูล LoRa (3.3V)', -44, 6, 62, { size: 3.6 });
+    lbl('เสาอากาศ — ต่อก่อนจ่ายไฟ', radio.antenna.x + 14, 5, radio.antenna.z + 11, { size: 2.6 });
+  }
+  if (split) lbl('3V3 จุดต่อร่วม', 14, 4, 57, { size: 2.6 });
   // ---- camera: fit the parts (not the floor) ----
   const fitBox = new THREE.Box3();
   scene.children.forEach(o => { if (o !== floor && o !== grid && !o.isLight && !o.isSprite) fitBox.expandByObject(o); });
@@ -499,7 +572,7 @@ export function mount3D(container, pins, opts = {}) {
     const v = THREE.MathUtils.degToRad(camera.fov) / 2;
     const h = Math.atan(Math.tan(v) * camera.aspect);
     const tight = camera.aspect >= 1.4 ? 0.66 : 0.66 + (1.4 - camera.aspect) * 0.45;  // phones need more room
-    return (radius / Math.sin(Math.min(v, h))) * Math.min(tight, 0.95);
+    return (radius / Math.sin(Math.min(v, h))) * Math.min(opts.lora ? tight * 1.2 : tight, 1);
   };
   const from = (dx, dy, dz) => center.clone().add(V(dx, dy, dz).normalize().multiplyScalar(fitDist()));
   const VIEWS = {

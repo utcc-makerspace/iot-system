@@ -5,3 +5,8 @@ topic readwrite home/#
 # Boards: one MQTT user per board is best. %u = username, so name each board's
 # MQTT user the same as its Device ID (e.g. esp32-a1b2c3) and it can only touch its own topics.
 pattern readwrite home/%u/#
+
+# LoRa gateway: its nodes appear as home/<gateway id>-n1/ ... -n8/, which %u does not cover.
+# Add these lines for the gateway's MQTT user (example: esp32-a1b2c3), one topic line per node:
+# user esp32-a1b2c3
+# topic readwrite home/esp32-a1b2c3-n1/#

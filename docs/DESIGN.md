@@ -157,6 +157,39 @@ Discovery: เว็บ subscribe `<base>/+/info` และ `<base>/+/status` �
 - ระหว่างนี้รีเลย์คงสถานะ ตารางเวลายังทำงานถ้าบอร์ดเคยได้เวลาจาก NTP หลังเปิดเครื่อง · หน้า portal ตั้งได้เฉพาะ Wi-Fi (MQTT ต้องตั้งทาง USB)
 - ใช้ไม่ได้กับ Wi-Fi ที่ต้องล็อกอินผ่านหน้าเว็บ (โรงแรม/ห้าง) และ WPA2-Enterprise → ใช้ Hotspot มือถือแทน
 
+### 3.2.2 LoRa (SX1276 / RFM95): เกตเวย์ + โหนด
+
+แฟลชได้ 4 แบบ (PlatformIO env → `manifest.json`): `esp32dev` = Wi-Fi (ตัวหลักของ manifest), `lora-gateway`, `lora-node` และ `lora-tube` (อยู่ใน `variants`)
+เกตเวย์ = เฟิร์มแวร์ Wi-Fi + วิทยุ LoRa · โหนด = รีเลย์ + SHT31 ไม่มี Wi-Fi · เป็น LoRa แบบจุดต่อจุดของโครงการเอง **ไม่ใช่ LoRaWAN**
+
+| ขาโมดูล | SCK | MISO | MOSI | NSS | RST | DIO0 | ไฟ |
+|---|---|---|---|---|---|---|---|
+| GPIO | 18 | 19 | 23 | 5 | 14 | 26 | 3V3 เท่านั้น |
+
+- ขารีเลย์ที่เหลือ: `4 13 16 17 21 22 25 27 32 33` ค่าเริ่มต้น `16 17 25 27` (ต้องตรงกันใน `main.cpp`, `node_main.cpp`, `web/js/lora.js`)
+- ค่าวิทยุ: 920.2–924.8 MHz (ค่าเริ่มต้น 923.2), BW 125 kHz, SF 7–11, 2–17 dBm · **ใช้โมดูลรุ่น 868/915 MHz** รุ่น 433 MHz ใช้ไม่ได้
+- โปรโตคอล (`lora_proto.h`): JOIN → WELCOME (challenge) → REPORT ↔ ACK, CMD ส่งซ้ำจน REPORT ยืนยัน · AES-128-CCM, กุญแจจากรหัสกลุ่ม (PBKDF2) · กันการอัดสัญญาณมาเล่นซ้ำด้วย challenge + ตัวนับ
+- สูงสุด **8 โหนด** ต่อเกตเวย์ — การจำลอง 16 โหนด (ส่งทุก 30 วินาที, SF9) สัญญาณชนกันจนคำสั่งล้มเหลวมาก
+- **ความปลอดภัยของปั๊ม (ทำงานบนโหนดเอง):** เปิดเครื่องแล้วรีเลย์ OFF เสมอ · ไม่ได้ยินเกตเวย์เกิน `lost_off_s` (180) → ปิดทุกช่อง · ช่องใดเปิดเกิน `max_on_s` (1800) → ปิดช่องนั้น
+- บน MQTT โหนดเป็นบอร์ดหนึ่งตัวชื่อ `<id เกตเวย์>-n<1..8>` ใช้ topic เดิม (`info`, `status`, `relay/…`, `sensor/…`, `telemetry`, `cmd`); `info` มี `via` และ `link:"lora"`; `cmd` มี `forget` เพิ่ม
+  เกตเวย์ดับ → `status` ของโหนดค้างค่าเดิม แอปภายนอกจึงต้องดู `status` ของเกตเวย์ด้วย (แดชบอร์ดทำให้แล้ว)
+- โหนดยังไม่รองรับ `schedule` / `auto` และยังไม่มีโหมดหลับประหยัดแบตเตอรี่
+- USB: `set_config` รับ `"lora":{khz,sf,dbm,code,node,report_s,lost_off_s,max_on_s}` (4 ตัวท้ายเฉพาะโหนด) · `info.lora` ส่งกลับแค่ `has_code` ไม่ส่งรหัส และรหัสไม่ถูกส่งผ่าน MQTT
+- Mosquitto ACL: `%u` ไม่ครอบคลุมชื่อโหนด ต้องเพิ่มสิทธิ์ให้บัญชีเกตเวย์ (ตัวอย่างใน `broker/acl`)
+- ทดสอบตรรกะบนคอม: `firmware/test/lora_sim/`
+
+### 3.2.3 โหนดท่อดูน้ำ (`tube_main.cpp`) และกฎปั๊มที่เกตเวย์ (`pump_gateway.h`)
+
+สถานะ: build และผ่านการทดสอบตรรกะบนคอม **ยังไม่ได้ลองกับเซ็นเซอร์ วิทยุ TPL5110 หรือปั๊มจริง**
+
+- ขา: A02YYUW TX → GPIO34 (UART 9600) · แบต/2 → GPIO35 (ต่อหลัง TPL5110) · GPIO33 → TPL5110 DONE (10 kΩ ลง GND) · LoRa เหมือนโหนดอื่น
+- รอบทำงาน: ตื่น → median 10 ค่า → JOIN/REPORT/ACK → DONE ตัดไฟ · ไม่มี TPL5110 จะ deep sleep แทน · ส่งไม่ถึงใน 20 วินาทีเลิกแล้วรอรอบหน้า
+- ระดับน้ำ = ความสูงเซ็นเซอร์ − ระยะ × ตัวคูณ · ใกล้กว่า 30 ซม. = `near` (ถือว่าน้ำสูง)
+- USB: `info.role = "lora_tube"`, `set_config` รับ `"tube":{interval_s,height_mm,depth_mm,factor}` · ได้รับคำสั่งแล้วตื่นต่อ 10 นาที
+- MQTT: `<โหนด>/water` (retained) `{"ok","level","dist","near","batt","ts"}` หน่วย ซม./V/epoch · `<โหนด>/water/level` ตัวเลขล้วน · `info.kind = "tube"`
+- ปั๊ม: `<เกตเวย์>/pump` (retained) และ `<เกตเวย์>/pump/set` `{"en","node","ch","mode":"awd|flower|stop","on","off","max_min"}` หรือ `{"reset":true}`
+- ปั๊มปิดและล็อก (เก็บใน NVS) เมื่อ `lost_data` (ไม่ได้ค่า 3 รอบขณะเดิน), `max_run`, `manual_off` · หลังไฟดับ รีเลย์ปั๊มเริ่มที่ OFF เสมอ
+
 ### 3.3 Firmware Design (Arduino-ESP32 บน PlatformIO)
 
 ```

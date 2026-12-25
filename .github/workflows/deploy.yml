@@ -46,19 +46,20 @@ jobs:
         run: |
           mkdir -p _site/firmware
           cp -r web/. _site/
-          cp firmware/.pio/build/esp32dev/merged.bin _site/firmware/esp32dev-merged.bin
+          for e in esp32dev lora-gateway lora-node lora-tube; do cp firmware/.pio/build/$e/merged.bin _site/firmware/$e-merged.bin; done
           python - <<'EOF'
           import datetime, hashlib, json, os
-          path = "_site/firmware/esp32dev-merged.bin"
-          data = open(path, "rb").read()
+          def image(name):
+              data = open(f"_site/firmware/{name}", "rb").read()
+              return {"file": name, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
           manifest = {
               "version": os.environ["FW_VERSION"],
               "chip": "ESP32",
               "board": "esp32dev",
-              "file": "esp32dev-merged.bin",
               "address": 0,
-              "size": len(data),
-              "sha256": hashlib.sha256(data).hexdigest(),
+              **image("esp32dev-merged.bin"),          # Wi-Fi firmware
+              "variants": {"gateway": image("lora-gateway-merged.bin"), "node": image("lora-node-merged.bin"),
+                           "tube": image("lora-tube-merged.bin")},
               "built": datetime.datetime.now(datetime.timezone.utc).isoformat(),
               "commit": os.environ["GITHUB_SHA"][:7],
           }

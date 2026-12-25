@@ -1,10 +1,13 @@
 // MQTT dashboard: discovery + relay control. Topic contract: docs/DESIGN.md §3.1
+import { waterBlock, pumpBlock } from './tube.js';
 import { toast, setPill, store, el, fmtUptime } from './util.js';
+import { signalText } from './lora.js';
 import { PROVIDERS, CUSTOM, providerById, providerForHost, normalizeWsUrl, wsUrlFor, boardBrokerFor } from './brokers.js';
 
 export { normalizeWsUrl };
 
 const PENDING_TIMEOUT_MS = 3000;
+const LORA_TIMEOUT_MS = 20000;       // a LoRa command is repeated up to 7 times before the gateway gives up
 
 let client = null;
 let base = 'home';
@@ -141,7 +144,7 @@ function connect(form) {
     notify('connected');
     $('mqtt-connect').disabled = true;
     $('mqtt-disconnect').disabled = false;
-    c.subscribe([`${base}/+/info`, `${base}/+/status`, `${base}/+/relay/+/state`, `${base}/+/telemetry`, `${base}/+/schedule`, `${base}/+/sensor`, `${base}/+/auto`], { qos: 1 });
+    c.subscribe([`${base}/+/info`, `${base}/+/status`, `${base}/+/relay/+/state`, `${base}/+/telemetry`, `${base}/+/schedule`, `${base}/+/sensor`, `${base}/+/auto`, `${base}/+/water`, `${base}/+/pump`], { qos: 1 });
     monitorFilter = null;
     subscribeMonitor($('mon-filter').value.trim() || '#');
     render();
@@ -285,9 +288,9 @@ function onMessage(topic, payload, packet) {
   if (!topic.startsWith(`${base}/`)) return;
   const rest = topic.slice(base.length + 1).split('/');   // [id, kind, ...]
   const [id, kind] = rest;
-  if (!['info', 'status', 'telemetry', 'relay', 'schedule', 'sensor', 'auto'].includes(kind)) return;
+  if (!['info', 'status', 'telemetry', 'relay', 'schedule', 'sensor', 'auto', 'water', 'pump'].includes(kind)) return;
   // commands (…/set) and the plain sensor/temperature|humidity copies are not device state here
-  if ((kind === 'relay' && rest[3] !== 'state') || (['schedule', 'auto', 'sensor'].includes(kind) && rest.length !== 2)) return;
+  if ((kind === 'relay' && rest[3] !== 'state') || (['schedule', 'auto', 'sensor', 'water', 'pump'].includes(kind) && rest.length !== 2)) return;
 
   // empty retained payload = device was "forgotten"
   if (text === '' && (kind === 'info' || kind === 'status')) {
@@ -310,6 +313,13 @@ function onMessage(topic, payload, packet) {
     try { a = JSON.parse(text); } catch { return; }
     if (!a.error) d.auto = a;
     onAutoMessage(id, a);
+  } else if (kind === 'water') {
+    try { d.water = JSON.parse(text); } catch { return; }
+  } else if (kind === 'pump') {
+    let p;
+    try { p = JSON.parse(text); } catch { return; }
+    if (p.error) toast(`เกตเวย์ไม่รับค่าปั๊ม: ${p.error}`, 7000);
+    d.pump = p;
   } else if (kind === 'sensor') {
     try { d.sensor = JSON.parse(text); } catch { return; }
     if (d.sensor.ok && Number.isFinite(d.sensor.t)) recordSensor(id, d.sensor, packet?.retain);
@@ -412,7 +422,7 @@ function checkCommand(topic, text) {
   const count = d.info?.relays?.length || 8;
   if (!/^\d+$/.test(ch) || +ch < 1 || +ch > count) return verdict(`✘ ช่องรีเลย์ "${ch}" ไม่มี — ใช้ 1–${count}`, 'bad');
   if (!VALID_CMD.test(text.trim())) return verdict(`✘ payload "${text}" ไม่ถูกต้อง — ใช้ ON / OFF / TOGGLE`, 'bad');
-  if (d.status !== 'online') return verdict('✘ topic ถูกต้อง แต่บอร์ดออฟไลน์อยู่', 'bad');
+  if (!isOnline(d)) return verdict('✘ topic ถูกต้อง แต่บอร์ดออฟไลน์อยู่', 'bad');
 
   const k = `${prefix}/relay/${ch}`;
   // the board's reply can beat the broker's echo of the command back to us
@@ -426,9 +436,9 @@ function checkCommand(topic, text) {
     t0: performance.now(),
     timer: setTimeout(() => {
       awaiting.delete(k);
-      v.el.textContent = '✘ บอร์ดไม่ตอบใน 3 วินาที — บอร์ดอาจหลุด หรือใช้ firmware เก่า (ดู Serial Console)';
+      v.el.textContent = `✘ บอร์ดไม่ตอบใน ${pendingMs(d) / 1000} วินาที — บอร์ดอาจหลุด หรือใช้ firmware เก่า (ดู Serial Console)`;
       v.el.className = 'note bad';
-    }, PENDING_TIMEOUT_MS),
+    }, pendingMs(d)),
   });
   return v;
 }
@@ -444,6 +454,11 @@ function resolveAwaiting(topic, text) {
   a.note.className = 'note ok';
 }
 
+const isLora = d => d.info?.link === 'lora';
+const pendingMs = d => (isLora(d) ? LORA_TIMEOUT_MS : PENDING_TIMEOUT_MS);
+// a node is only reachable while its gateway is (the broker can't tell us that a node behind a dead gateway is gone)
+const isOnline = d => d.status === 'online' && (!d.info?.via || devices.get(d.info.via)?.status === 'online');
+
 function send(id, ch, cmd) {
   if (!client?.connected) return toast('ยังไม่ได้เชื่อมต่อ broker');
   const d = dev(id);
@@ -451,9 +466,9 @@ function send(id, ch, cmd) {
   clearTimeout(d.pending[ch]);
   d.pending[ch] = setTimeout(() => {
     delete d.pending[ch];
-    toast(`${id} รีเลย์ ${ch}: บอร์ดไม่ตอบกลับภายใน ${PENDING_TIMEOUT_MS / 1000}s`);
+    toast(`${id} รีเลย์ ${ch}: บอร์ดไม่ตอบกลับภายใน ${pendingMs(d) / 1000}s`);
     render();
-  }, PENDING_TIMEOUT_MS);
+  }, pendingMs(d));
   render();
 }
 
@@ -466,7 +481,8 @@ function deviceCmd(id, cmd) {
 function forget(id) {
   if (!confirm(`ลบ ${id} ออกจากระบบ? (ล้าง retained messages ของบอร์ดนี้)\nถ้าบอร์ดยังออนไลน์ จะกลับมาเองเมื่อเชื่อมต่อใหม่`)) return;
   const d = dev(id);
-  const topics = ['info', 'status', ...Object.keys(d.states).map(ch => `relay/${ch}/state`)];
+  if (isLora(d)) client.publish(`${base}/${id}/cmd`, 'forget', { qos: 1 });   // or the gateway would announce it again
+  const topics = ['info', 'status', 'water', 'water/level', 'pump', 'sensor', 'sensor/temperature', 'sensor/humidity', ...Object.keys(d.states).map(ch => `relay/${ch}/state`)];
   for (const t of topics) client.publish(`${base}/${id}/${t}`, '', { qos: 1, retain: true });
   devices.delete(id);
   render();
@@ -494,19 +510,40 @@ function render() {
   if (client?.connected) notify('connected');
   const wrap = $('devices');
   $('device-count').textContent = `${devices.size} บอร์ด`;
-  wrap.replaceChildren();
   if (!devices.size) {
-    wrap.append(el('div', { class: 'empty' }, client?.connected
+    wrap.replaceChildren(el('div', { class: 'empty' }, client?.connected
       ? boardSearchHelp()
       : 'เชื่อมต่อ broker เพื่อค้นหาบอร์ดอัตโนมัติ'));
     return;
   }
   const ids = [...devices.keys()].sort();
+  if (pumpFocus()) return;
+  wrap.replaceChildren();
   for (const id of ids) wrap.append(renderDevice(id, devices.get(id)));
 }
 
+// ---------- water tube + pump rule ----------
+const isTubeBoard = d => d.info?.kind === 'tube';
+const pumpEdits = {};                  // gateway id -> { v: unsaved settings | null }
+/** Messages keep arriving while somebody types: leave the form alone until it is saved or cancelled. */
+const pumpFocus = () => !!document.activeElement?.closest?.('.pump-form') && document.activeElement.matches('input, select');
+function pumpContext(id, online) {
+  return {
+    online: online && !!client?.connected,
+    tubes: [...devices.values()].filter(t => isTubeBoard(t) && t.info.via === id).map(t => String(t.info.node)),
+    edits: pumpEdits[id] ||= { v: null },
+    redraw: () => { document.activeElement?.blur(); render(); },
+    publish: o => {
+      if (!client?.connected) { toast('ยังไม่ได้เชื่อมต่อ broker'); return false; }
+      client.publish(`${base}/${id}/pump/set`, JSON.stringify(o), { qos: 1 });
+      toast(o.reset ? 'ส่งคำสั่งปลดล็อกแล้ว' : 'ส่งค่าปั๊มไปที่เกตเวย์แล้ว');
+      return true;
+    },
+  };
+}
+
 function renderDevice(id, d) {
-  const online = d.status === 'online';
+  const online = isOnline(d);
   const relays = d.info?.relays?.length
     ? d.info.relays
     : Object.keys(d.states).map(ch => ({ ch: Number(ch) }));
@@ -515,9 +552,9 @@ function renderDevice(id, d) {
   return el('div', { class: `card device ${online ? '' : 'offline'}` },
     el('div', { class: 'card-head' },
       el('h2', {}, id),
-      el('span', { class: `pill ${online ? 'on' : d.status === 'offline' ? 'err' : 'off'}` }, online ? 'Online' : d.status === 'offline' ? 'Offline' : 'Unknown'),
+      el('span', { class: `pill ${online ? 'on' : d.status !== 'unknown' ? 'err' : 'off'}` }, online ? 'Online' : d.status !== 'unknown' ? 'Offline' : 'Unknown'),
     ),
-    el('div', { class: 'meta' },
+    isLora(d) ? loraMeta(d, t, online) : el('div', { class: 'meta' },
       el('span', {}, `IP ${t?.ip || d.info?.ip || '—'}`),
       el('span', {}, `RSSI ${t?.rssi ?? '—'} dBm`),
       el('span', {}, `Uptime ${t ? fmtUptime(t.uptime) : '—'}`),
@@ -526,7 +563,8 @@ function renderDevice(id, d) {
       el('span', {}, `เวลาบอร์ด ${t?.time ? t.time.slice(11, 16) : '—'}`),
       el('span', {}, `Seen ${ago(d.seen)}`),
     ),
-    sensorBlock(id, d),
+    isTubeBoard(d) ? waterBlock(d, online) : sensorBlock(id, d),
+    d.pump && d.info ? pumpBlock(d, pumpContext(id, online)) : null,
     el('div', { class: 'relays' }, relays.map(r => {
       const on = !!d.states[r.ch];
       const pending = !!d.pending[r.ch];
@@ -547,12 +585,31 @@ function renderDevice(id, d) {
       );
     })),
     el('div', { class: 'device-foot' },
-      el('button', { class: 'btn small', disabled: !online, onclick: () => deviceCmd(id, 'all_off') }, 'ปิดทั้งหมด'),
+      isTubeBoard(d) ? null : el('button', { class: 'btn small', disabled: !online, onclick: () => deviceCmd(id, 'all_off') }, 'ปิดทั้งหมด'),
       el('button', { class: 'btn small', disabled: !online, onclick: () => deviceCmd(id, 'ping') }, 'Refresh'),
-      el('button', { class: 'btn small', disabled: !online, onclick: () => confirm(`รีบูต ${id}?`) && deviceCmd(id, 'reboot') }, 'รีบูต'),
+      isTubeBoard(d) ? null : el('button', { class: 'btn small', disabled: !online, onclick: () => confirm(`รีบูต ${id}?`) && deviceCmd(id, 'reboot') }, 'รีบูต'),
       el('button', { class: 'btn small danger', onclick: () => forget(id) }, 'Forget'),
     ),
   );
+}
+
+const TRIP = {
+  link_lost: '⚠ โหนดปิดรีเลย์เอง เพราะขาดการติดต่อกับเกตเวย์',
+  max_on: '⚠ โหนดปิดรีเลย์เอง เพราะเปิดนานเกินเวลาที่ตั้งไว้',
+};
+
+function loraMeta(d, t, online) {
+  return el('div', {},
+    el('div', { class: 'meta' },
+      el('span', {}, `📡 LoRa ผ่าน ${d.info.via}`),
+      el('span', { title: 'ความแรงที่เกตเวย์ได้ยินโหนด' }, `สัญญาณ ${signalText(t?.rssi)}`),
+      el('span', { title: 'ความแรงที่โหนดได้ยินเกตเวย์' }, `ขากลับ ${t?.rssi_node ?? '—'} dBm`),
+      el('span', {}, `SNR ${t?.snr ?? '—'} dB`),
+      el('span', {}, `Uptime ${t ? fmtUptime(t.uptime) : '—'}`),
+      el('span', {}, `FW ${d.info.fw || '—'}`),
+      el('span', {}, `Seen ${ago(d.seen)}`)),
+    !online && devices.get(d.info.via)?.status !== 'online' ? el('div', { class: 'small-note warn-ink' }, 'เกตเวย์ออฟไลน์ — ค่าที่เห็นเป็นค่าล่าสุดก่อนหลุด') : null,
+    TRIP[t?.trip] ? el('div', { class: 'small-note warn-ink' }, TRIP[t.trip]) : null);
 }
 
 // ---------- SHT31 temperature / humidity ----------
@@ -609,7 +666,7 @@ function sensorBlock(id, d) {
       el('span', {}, ' — ตรวจสาย VIN→3V3, GND→GND, SCL→GPIO22, SDA→GPIO21 แล้วรอ 30 วินาที'));
   }
   const hist = sensorHistAll[`${base}/${id}`] || [];
-  const stale = d.status !== 'online';
+  const stale = !isOnline(d);
   return el('div', { class: `sensor${stale ? ' stale' : ''}`, title: stale ? 'บอร์ดออฟไลน์ — ค่าล่าสุดที่ได้รับ' : 'SHT31 · อัปเดตทุก 15 วินาที' },
     el('div', { class: 'sensor-item temp' },
       el('div', { class: 'sensor-lbl' }, '🌡 อุณหภูมิ'),
@@ -746,7 +803,7 @@ const scheduleSupported = d => !!d?.info?.tz;   // firmware >= 1.0.6 reports its
 
 function syncScheduleDevices() {
   const sel = $('sched-device');
-  const ids = [...devices.keys()].sort();
+  const ids = [...devices.keys()].filter(id => !isTubeBoard(devices.get(id))).sort();
   const current = [...sel.options].map(o => o.value).filter(Boolean);
   if (ids.join() !== current.join()) {
     sel.replaceChildren(...(ids.length
@@ -822,6 +879,7 @@ function renderScheduleRows() {
   updateScheduleButtons();
   const message = text => list.replaceChildren(el('div', { class: 'sched-empty' }, text));
   if (!d) return list.replaceChildren(noBoardHelp());
+  if (isLora(d)) return message('โหนด LoRa ยังไม่รองรับการตั้งเวลา — สั่งเปิด-ปิดจากการ์ดด้านบนได้');
   if (!scheduleSupported(d))
     return message(`เฟิร์มแวร์บนบอร์ดนี้ (v${d.info?.fw || '?'}) ยังไม่รองรับการตั้งเวลา — ไปแท็บ “แฟลชเฟิร์มแวร์” แล้วกด “แฟลชเลย”`);
   if (!draft.length) return message('ยังไม่มีการตั้งเวลา — กด “+ เพิ่มช่วงเวลา” เพื่อเริ่ม');
@@ -976,7 +1034,7 @@ function initAuto() {
 
 function syncAutoDevices() {
   const sel = $('auto-device');
-  const ids = [...devices.keys()].sort();
+  const ids = [...devices.keys()].filter(id => !isTubeBoard(devices.get(id))).sort();
   const current = [...sel.options].map(o => o.value).filter(Boolean);
   if (ids.join() !== current.join()) {
     sel.replaceChildren(...(ids.length
@@ -1041,6 +1099,7 @@ function renderAutoRows() {
   updateAutoButtons();
   const message = (...c) => list.replaceChildren(el('div', { class: 'sched-empty' }, ...c));
   if (!d) return list.replaceChildren(noBoardHelp());
+  if (isLora(d)) return message('โหนด LoRa ยังไม่รองรับการควบคุมตามเซ็นเซอร์ — สั่งเปิด-ปิดจากการ์ดด้านบนได้');
   if (!autoSupported(d))
     return message(`เฟิร์มแวร์บนบอร์ดนี้ (v${d.info?.fw || '?'}) ยังไม่รองรับ — ไปแท็บ “แฟลชเฟิร์มแวร์” แล้วกด “แฟลชเลย”`);
 

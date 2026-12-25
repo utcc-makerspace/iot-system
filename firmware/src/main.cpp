@@ -36,9 +36,14 @@
 // ---------- Hardware ----------
 // GPIOs that are safe to drive a relay on ESP32-WROOM-32(D): excludes strapping pins (0,2,5,12,15),
 // SPI flash (6-11), UART0 used for USB provisioning (1,3) and input-only pins (34-39).
+#ifdef LORA_GATEWAY   // GPIO 5, 14, 18, 19, 23, 26 belong to the LoRa radio (lora_radio.h)
+static const uint8_t SAFE_PINS[] = {4, 13, 16, 17, 21, 22, 25, 27, 32, 33};
+static const uint8_t DEFAULT_PINS[] = {16, 17, 25, 27};
+#else
 static const uint8_t SAFE_PINS[] = {4, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33};
-static const uint8_t MAX_RELAYS = sizeof(SAFE_PINS);
 static const uint8_t DEFAULT_PINS[] = {16, 17, 18, 19, 23, 25, 26, 27};
+#endif
+static const uint8_t MAX_RELAYS = sizeof(SAFE_PINS);
 static const uint8_t BOOT_BTN_PIN = 0;          // on-board BOOT button, read only after boot
 static const uint32_t FACTORY_RESET_HOLD_MS = 5000;
 static const uint32_t TELEMETRY_INTERVAL_MS = 30000;
@@ -169,7 +174,7 @@ static void loadConfig() {
 
 static void factoryReset() {
   Serial.println("# factory reset: clearing NVS");
-  for (const char* ns : {"cfg", "relay", "sched", "wifi"}) { prefs.begin(ns, false); prefs.clear(); prefs.end(); }
+  for (const char* ns : {"cfg", "relay", "sched", "wifi", "lora", "pump"}) { prefs.begin(ns, false); prefs.clear(); prefs.end(); }
   delay(200);
   ESP.restart();
 }
@@ -220,6 +225,8 @@ static bool setRelay(uint8_t idx, String cmd, const char* source = "mqtt") {
   return true;
 }
 
+uint16_t bootOffMask = 0;       // relays that must not come back ON after a power cut (pump rule)
+
 static void initRelays() {
   relayMask = 0;
   if (cfg.restoreState) {
@@ -229,6 +236,7 @@ static void initRelays() {
     prefs.end();
   }
   relayMask &= (1u << cfg.relayCount) - 1;
+  if (relayMask & bootOffMask) { relayMask &= ~bootOffMask; saveRelayMask(); }
   for (uint8_t i = 0; i < cfg.relayCount; i++) {
     // set the level BEFORE switching to output to avoid a glitch on boot
     writeRelayPin(i);
@@ -972,6 +980,10 @@ static void sensorTask() {
   }
 }
 
+#ifdef LORA_GATEWAY
+#include "lora_gateway.h"
+#endif
+
 // ---------- MQTT ----------
 uint32_t mqttNextAttempt = 0, mqttBackoff = 1000, lastTelemetry = 0;
 
@@ -984,6 +996,9 @@ static void publishInfo() {
   doc["ip"] = WiFi.localIP().toString();
   doc["tz"] = cfg.tz;
   doc["auto_max"] = MAX_AUTO;   // supports sensor rules (auto/set)
+#ifdef LORA_GATEWAY
+  doc["role"] = "lora_gateway";
+#endif
   if (sht.enabled) {   // where a sensor goes (present or not), for the web wiring hints
     JsonObject s = doc["sensor"].to<JsonObject>();
     s["type"] = "SHT3x";
@@ -1022,6 +1037,9 @@ static void onMqttMessage(char* topic, byte* payload, unsigned int len) {
   p.trim();
 
   Serial.printf("# mqtt rx %s = %s%s\n", topic, p.c_str(), len == 0 ? "(empty)" : "");
+#ifdef LORA_GATEWAY
+  if (loraOnMqtt(t, p)) return;
+#endif
   if (!t.startsWith(topicPrefix)) return;
   String sub = t.substring(topicPrefix.length());   // e.g. "relay/3/set" or "cmd"
 
@@ -1096,6 +1114,9 @@ static void mqttTask() {
     bool subOk = mqtt.subscribe(sub.c_str(), 1);
     Serial.printf("# mqtt sub %s %s\n", sub.c_str(), subOk ? "ok" : "FAILED");
   }
+#ifdef LORA_GATEWAY
+  loraOnMqttConnected();
+#endif
 }
 
 // ---------- Serial provisioning ----------
@@ -1184,6 +1205,10 @@ static void handleCommand(const char* line) {
     if (sht.ok) { sn["t"] = serialized(String(sht.t, 1)); sn["h"] = serialized(String(sht.h, 1)); }
     if (*sht.err) sn["error"] = sht.err;
     autoToJson(i["auto"].to<JsonArray>());
+#ifdef LORA_GATEWAY
+    i["role"] = "lora_gateway";
+    loraInfo(i["lora"].to<JsonObject>());
+#endif
     reply(d);
 
   } else if (cmd == "scan") {
@@ -1253,6 +1278,15 @@ static void handleCommand(const char* line) {
     if (newSsid.length() > 32 || newPass.length() > 63 || (newPass.length() && newPass.length() < 8)) {
       replyError("set_config", "wifi: ssid 1-32 chars, password empty or 8-63 chars"); return;
     }
+
+#ifdef LORA_GATEWAY
+    if (req["lora"].is<JsonObjectConst>()) {
+      lora::Settings next = loraCfg;
+      const char* e = next.merge(req["lora"].as<JsonObjectConst>());
+      if (e) { replyError("set_config", e); return; }
+      next.save();
+    }
+#endif
 
     // Partial update: only keys present in the request are written.
     prefs.begin("cfg", false);
@@ -1394,6 +1428,9 @@ void setup() {
   Serial.begin(115200);
   delay(50);
   loadConfig();
+#ifdef LORA_GATEWAY
+  loraSetupEarly();             // random numbers for the LoRa session, before Wi-Fi uses the radio
+#endif
   WiFi.persistent(false);       // don't let the WiFi lib write its own copy to flash
   WiFi.setHostname(cfg.deviceId.c_str());   // core 2.x: must precede WiFi.mode()
   WiFi.mode(WIFI_STA);
@@ -1411,6 +1448,9 @@ void setup() {
   loadNets();
   loadApCredentials();          // after WiFi.mode(): esp_random() is a true RNG once the radio is on
   setupPortalRoutes();
+#ifdef LORA_GATEWAY
+  loraSetup();
+#endif
   pinMode(BOOT_BTN_PIN, INPUT_PULLUP);
 
   if (cfg.mqttTls) {
@@ -1445,6 +1485,9 @@ void loop() {
   mqttTask();
   scheduleTask();
   sensorTask();
+#ifdef LORA_GATEWAY
+  loraTask();
+#endif
   buttonTask();
   esp_task_wdt_reset();
   delay(5);

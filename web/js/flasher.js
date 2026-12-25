@@ -1,5 +1,7 @@
 // Browser flasher using esptool-js (ROM bootloader protocol over Web Serial).
 import { toast, setPill, appendLog, serialLock, USB_SERIAL_FILTERS, portErrorHint, el } from './util.js';
+import { ROLES } from './lora.js';
+import { onPins, sensorWired, getSensorWanted, setSensorWanted, getBoardKind, setBoardKind } from './pins-state.js';
 import { planImages, filesFromDrop, ROLE_LABEL } from './bin-detect.js';
 
 const ESPTOOL_URL = 'https://unpkg.com/esptool-js@0.4.5/bundle.js';
@@ -32,7 +34,17 @@ export function initFlasher() {
     return;
   }
   $('flash-start').addEventListener('click', () => run('flash'));
-  $('fw-flash-latest').addEventListener('click', () => run('latest'));
+  // the wiring diagrams, the overview and a connected board share this choice
+  let kind = null;
+  onPins(() => {
+    if (kind !== getBoardKind()) { const first = kind === null; kind = getBoardKind(); if (!(first && fwRole === 'tube')) fwRole = kind; }
+    if (manifest) showRole();
+  });
+  $('fw-show-wiring').addEventListener('click', () => {
+    if (fwRole === 'tube') location.href = 'awd-tube.html#wiring';
+    else document.querySelector('[data-tab="overview"]').click();
+  });
+  $('fw-flash-latest').addEventListener('click', () => run('latest', { role: fwRole }));
   loadManifest();
   $('flash-erase-only').addEventListener('click', () => run('erase'));
 }
@@ -53,7 +65,7 @@ const emit = e => flashListeners.forEach(fn => fn(e));
 export const onFlash = fn => flashListeners.add(fn);
 /** Must be called from a click handler (opens the USB port picker).
  *  opts.baud: 'auto' | number · opts.reusePort: try the port picked last time first */
-export const flashLatest = (opts = {}) => run('latest', opts);
+export const flashLatest = (opts = {}) => run('latest', { role: 'wifi', ...opts });
 export const hasHostedFirmware = () => !!manifest;
 
 // ArrayBuffer -> "binary string" (format esptool-js 0.4 expects)
@@ -70,23 +82,79 @@ async function loadManifest() {
     if (!res.ok) return;
     manifest = await res.json();
     $('fw-version').textContent = `v${manifest.version}`;
-    $('fw-meta').textContent = `${manifest.chip} · ${(manifest.size / 1024).toFixed(0)} KB · build ${new Date(manifest.built).toLocaleString()}`;
+    showRole();
     $('fw-latest').hidden = false;
   } catch { /* no hosted firmware: manual file upload only */ }
 }
 
+// Which firmware: the manifest itself describes the Wi-Fi one, manifest.variants the LoRa ones.
+let fwRole = 'wifi';
+/** The tube has no relays, so it is not a board kind of the wiring diagrams: it is chosen only here. */
+export function chooseTube() { fwRole = 'tube'; if (manifest) showRole(); }
+const imageFor = role => (role === 'wifi' ? manifest : manifest?.variants?.[role]);
+
+// What is on the bench. The SHT31 is found by the firmware itself, so it only changes the wiring shown.
+const KITS = [
+  { lora: false, sensor: false, icon: '🔌', name: 'ESP32', text: 'รีเลย์อย่างเดียว ต่อ Wi-Fi' },
+  { lora: false, sensor: true, icon: '🌡️', name: 'ESP32 + SHT31', text: 'รีเลย์ + วัดอุณหภูมิ/ความชื้น ต่อ Wi-Fi' },
+  { lora: true, sensor: false, icon: '📡', name: 'ESP32 + LoRa', text: 'รีเลย์ รับส่งระยะไกลผ่าน LoRa' },
+  { lora: true, sensor: true, icon: '🌱', name: 'ESP32 + LoRa + SHT31', text: 'รีเลย์ + วัดอุณหภูมิ/ความชื้น รับส่งผ่าน LoRa' },
+  { tube: true, lora: true, sensor: false, icon: '🌾', name: 'ท่อดูน้ำ', text: 'ESP32 + LoRa + A02YYUW วัดระดับน้ำ ใช้แบต' },
+];
+let loraRole = 'node';                 // last LoRa job picked, kept while switching kits
+
+function choose(role, sensor) {
+  if (role === 'tube') return chooseTube();
+  setSensorWanted(sensor);
+  setBoardKind(role);
+  fwRole = getBoardKind();                          // a connected board may have the last word
+  showRole();
+}
+
+/** Radio cards; keeps keyboard focus on the picked card after the redraw. */
+function radioCards(box, name, items) {
+  const hadFocus = box.contains(document.activeElement);
+  box.replaceChildren(...items.map(i => el('label', { class: `role${i.on ? ' active' : ''}` },
+    el('input', { type: 'radio', name, value: i.value, checked: i.on, onchange: i.pick }),
+    el('b', {}, `${i.icon} ${i.name}`), el('span', { class: 'muted' }, i.text))));
+  if (hadFocus) box.querySelector(':checked')?.focus();
+}
+
+function showRole() {
+  if (!imageFor(fwRole)) fwRole = 'wifi';
+  const tube = fwRole === 'tube', lora = fwRole !== 'wifi', sensor = !tube && getSensorWanted();
+  if (lora && !tube) loraRole = fwRole;
+  const kit = KITS.find(k => !!k.tube === tube && k.lora === lora && k.sensor === sensor);
+  const img = imageFor(fwRole);
+  $('fw-meta').textContent = `${kit.name}${lora && !tube ? ` (${ROLES[fwRole].name})` : ''} · ${manifest.chip} · ${(img.size / 1024).toFixed(0)} KB · build ${new Date(manifest.built).toLocaleString()}`;
+  $('fw-lora-note').hidden = !lora;
+  $('fw-tube-note').hidden = !tube;
+  $('fw-sensor-note').hidden = !sensor;
+  $('fw-sensor-pins').hidden = !sensor || sensorWired();
+  $('fw-choice').hidden = false;
+  radioCards($('fw-kits'), 'fw-kit', KITS.filter(k => (k.tube ? imageFor('tube') : !k.lora || manifest.variants)).map(k => ({
+    ...k, value: k.tube ? 'tube' : `${k.lora ? 'lora' : 'wifi'}${k.sensor ? '-sht31' : ''}`, on: k === kit,
+    pick: () => choose(k.tube ? 'tube' : k.lora ? loraRole : 'wifi', k.sensor),
+  })));
+  $('fw-role-box').hidden = !lora || tube;
+  radioCards($('fw-roles'), 'fw-role', !lora || tube ? [] : ['gateway', 'node'].filter(imageFor).map(k => ({
+    ...ROLES[k], value: k, on: k === fwRole, pick: () => choose(k, sensor),
+  })));
+}
+
 // Download the CI-built merged image and check its SHA-256 before it goes anywhere near the chip.
-async function fetchLatestImage() {
+async function fetchLatestImage(role) {
+  const img = imageFor(role);
   setProgress(0, 'กำลังดาวน์โหลดเฟิร์มแวร์…');
-  const res = await fetch(`firmware/${manifest.file}`, { cache: 'no-cache' });
+  const res = await fetch(`firmware/${img.file}`, { cache: 'no-cache' });
   if (!res.ok) throw new Error(`ดาวน์โหลดไม่สำเร็จ (HTTP ${res.status})`);
   const buf = await res.arrayBuffer();
   const digest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))]
     .map(b => b.toString(16).padStart(2, '0')).join('');
-  if (digest !== manifest.sha256) throw new Error('SHA-256 ของไฟล์ไม่ตรงกับ manifest — ยกเลิกการแฟลช');
+  if (digest !== img.sha256) throw new Error('SHA-256 ของไฟล์ไม่ตรงกับ manifest — ยกเลิกการแฟลช');
   if (new Uint8Array(buf)[0x1000] !== IMAGE_MAGIC) throw new Error('ไฟล์เฟิร์มแวร์บนเว็บไม่ใช่ merged image ที่ถูกต้อง');
-  log(`# downloaded ${manifest.file} v${manifest.version} (${buf.byteLength} bytes, sha256 ok)`);
-  return [{ data: toBinaryString(buf), address: manifest.address ?? 0, name: manifest.file, size: buf.byteLength }];
+  log(`# downloaded ${img.file} v${manifest.version} (${buf.byteLength} bytes, sha256 ok)`);
+  return [{ data: toBinaryString(buf), address: manifest.address ?? 0, name: img.file, size: buf.byteLength }];
 }
 
 // ---------- drop zone: files or a whole build folder, addresses worked out automatically ----------
@@ -170,7 +238,7 @@ async function run(action, opts = {}) {
     catch (err) { toast(err.message, 6000); log(`! ${err.message}`, 'err'); return; }
     if (!images.length) return toast('เลือกไฟล์ .bin ก่อน');
   } else if (action === 'latest') {
-    if (!manifest) return emit({ type: 'error', message: 'ยังไม่มีเฟิร์มแวร์บนเว็บนี้ (manifest.json ไม่พบ)' });
+    if (!imageFor(opts.role)) return emit({ type: 'error', message: 'ยังไม่มีเฟิร์มแวร์บนเว็บนี้ (manifest.json ไม่พบ)' });
   } else if (!confirm('ลบข้อมูลทั้งหมดในแฟลช (เฟิร์มแวร์ + config)?')) {
     return;
   }
@@ -191,7 +259,7 @@ async function run(action, opts = {}) {
       catch { emit({ type: 'cancel' }); return; }   // user cancelled the picker (picker must open first, while the click still counts)
     }
     lastPort = port;
-    if (action === 'latest') images = await fetchLatestImage();
+    if (action === 'latest') images = await fetchLatestImage(opts.role);
 
     setPill($('flash-status'), 'Loading…', 'busy');
     esptool ??= await import(ESPTOOL_URL);

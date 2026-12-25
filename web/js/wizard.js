@@ -5,7 +5,7 @@ import { el, toast, store } from './util.js';
 import { flashLatest, onFlash, hasHostedFirmware } from './flasher.js';
 import { connectBoard, onBoard, getBoardInfo, scanWifi, applyBoardConfig } from './provision.js';
 import { connectBroker, onBrokerChange, brokerConnected, getDevice, sendRelay } from './mqtt-dashboard.js';
-import { getPins, setPins } from './pins-state.js';
+import { getPins, setPins, setBoardKind, loraWired } from './pins-state.js';
 import { DEFAULT_PINS } from './pin-picker.js';
 import { renderWiring } from './wiring.js';
 import { providerById, providerForHost, wsUrlFor } from './brokers.js';
@@ -243,15 +243,16 @@ const BODY = {
 
   wire() {
     const counts = [1, 2, 4, 8];
-    if (st.pins) setPins(st.pins);
-    const pins = getPins();
+    // the guided setup is for the Wi-Fi firmware, whatever the other tabs are showing
+    if (st.pins && !loraWired()) setPins(st.pins);
+    const pins = st.pins || (loraWired() ? DEFAULT_PINS.slice(0, 4) : getPins());
     const isDefault = n => pins.length === n && pins.join() === DEFAULT_PINS.slice(0, n).join();
     const diagram = el('div', { class: 'wiring-wrap' });
     // remember the choice in the wizard itself: connecting a board later re-syncs the shared pins
-    const pick = n => { st.pins = DEFAULT_PINS.slice(0, n); save(); setPins(st.pins); render(); };
-    const done = el('input', { type: 'checkbox', onchange: e => { st.pins = getPins(); markDone('wire', e.target.checked); render(); } });
+    const pick = n => { st.pins = DEFAULT_PINS.slice(0, n); save(); setBoardKind('wifi'); setPins(st.pins); render(); };
+    const done = el('input', { type: 'checkbox', onchange: e => { st.pins = pins; markDone('wire', e.target.checked); render(); } });
     done.checked = isDone('wire');
-    queueMicrotask(() => renderWiring(diagram, getPins()));
+    queueMicrotask(() => renderWiring(diagram, pins));
     return el('div', {},
       el('p', { class: 'wz-lead' }, 'โมดูลรีเลย์ของคุณมีกี่ช่อง?'),
       el('div', { class: 'wz-choice' }, counts.map(n => el('button', {
